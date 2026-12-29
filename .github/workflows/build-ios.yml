@@ -1,0 +1,53 @@
+name: Build Unsigned Adrian.ipa (Free macOS Runner)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Capacitor & Generate Native iOS Project
+        run: |
+          npm install
+          npx cap add ios
+          npx cap sync ios
+
+      - name: Add iOS Permissions (Mic, Local Network, HTTP Tailscale)
+        run: |
+          PLIST="ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Adrian uses your microphone for voice chat and dictation.'" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Adrian uses speech recognition for voice dictation.'" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Adrian connects to your PC Obsidian vault over your private Tailscale/LAN network.'" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PLIST" || true
+
+      - name: Build Unsigned iOS Archive & Package Adrian.ipa
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/Adrian.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive
+          mkdir -p build/Payload
+          cp -r build/Adrian.xcarchive/Products/Applications/App.app build/Payload/
+          cd build && zip -r ../Adrian.ipa Payload
+
+      - name: Upload Adrian.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Adrian-iOS-IPA
+          path: Adrian.ipa

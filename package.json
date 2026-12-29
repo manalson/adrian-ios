@@ -1,0 +1,21 @@
+{
+  "name": "adrian-ios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Native iOS & iPadOS companion for Adrian Desktop — connected to your PC Obsidian vault over Tailscale.",
+  "scripts": {
+    "cap:add:ios": "cap add ios",
+    "cap:sync": "cap sync ios",
+    "cap:open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/haptics": "^6.0.1",
+    "@capacitor/keyboard": "^6.0.2",
+    "@capacitor/status-bar": "^6.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2",
+    "@capacitor/ios": "^6.1.2"
+  }
+}

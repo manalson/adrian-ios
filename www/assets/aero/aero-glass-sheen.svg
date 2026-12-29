@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="aeroGloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.58"/>
+      <stop offset="46%" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.16"/>
+    </linearGradient>
+    <radialGradient id="aeroFlare" cx="0.82" cy="0.14" r="0.55">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.45"/>
+      <stop offset="45%" stop-color="#bae6fd" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="600" fill="url(#aeroFlare)"/>
+  <path d="M0,0 L1200,0 L1200,210 C880,295 360,165 0,268 Z" fill="url(#aeroGloss)"/>
+  <path d="M-40,370 C290,295 620,455 1240,335 L1240,385 C620,500 290,345 -40,420 Z" fill="#ffffff" fill-opacity="0.14"/>
+</svg>
