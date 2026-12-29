@@ -6,9 +6,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Adrian</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./app.css" />
 </head>
-<body data-world="adrian" data-mode="light" data-conversing="false">
+<body data-world="adrian" data-mode="light" data-conversing="false" data-sending="false">
   <!-- Living Wallpaper Layer -->
   <div id="bgLayer" class="bg-layer" aria-hidden="true"></div>
   <div class="bg-scrim" aria-hidden="true"></div>
@@ -18,18 +19,61 @@
     <!-- Pure Translucent Topbar (Zero blur band, zero boxy pills) -->
     <header class="topbar">
       <button id="brandBtn" class="brand-btn" type="button" aria-label="Return home">
-        <svg class="brand-crescent" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
-          <path d="M14.8 3.2A9.2 9.2 0 1 0 20.8 17a7.4 7.4 0 0 1-6-13.8Z" />
+        <svg class="brand-crescent" viewBox="0 0 32 32" width="22" height="22" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="brandMoonGrad" x1="0.15" y1="0.1" x2="0.88" y2="0.88">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+              <stop offset="48%" stop-color="#c8e4ff" stop-opacity="0.96" />
+              <stop offset="100%" stop-color="#5da3ff" stop-opacity="0.78" />
+            </linearGradient>
+          </defs>
+          <circle cx="16" cy="16" r="10.5" fill="rgba(8,16,34,0.45)" stroke="currentColor" stroke-opacity="0.28" stroke-width="0.9" />
+          <path d="M7.2 21.8A10.6 10.6 0 1 1 25.4 11.4A9.2 9.2 0 1 0 9.6 20.6A10.6 10.6 0 0 1 7.2 21.8Z" fill="url(#brandMoonGrad)" />
         </svg>
         <span class="brand-wordmark">ADRIAN</span>
       </button>
 
       <!-- Borderless Translucent Agent Switcher (visible in chat / specialist worlds) -->
       <nav id="topbarRail" class="topbar-rail" aria-label="Worlds">
-        <button type="button" class="agent-tab" data-world="adrian">Adrian</button>
-        <button type="button" class="agent-tab" data-world="atlas">Atlas</button>
-        <button type="button" class="agent-tab" data-world="hermes">Hermes</button>
-        <button type="button" class="agent-tab" data-world="athena">Athena</button>
+        <button type="button" class="agent-tab" data-world="adrian">
+          <svg class="world-ico" viewBox="0 0 32 32" width="15" height="15" fill="none" aria-hidden="true">
+            <circle cx="16" cy="16" r="10" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.1" />
+            <path d="M7.6 21.5A10.2 10.2 0 1 1 25 11.6A8.8 8.8 0 1 0 10 20.3A10.2 10.2 0 0 1 7.6 21.5Z" fill="currentColor" />
+          </svg>
+          <span>Adrian</span>
+        </button>
+        <button type="button" class="agent-tab" data-world="atlas">
+          <svg class="world-ico" viewBox="0 0 32 26" width="15" height="13" fill="none" aria-hidden="true">
+            <path d="M3.2 21.5L13.8 4.8L18.4 12.2L13.4 21.5Z" fill="currentColor" opacity="0.34" />
+            <path d="M13.8 4.8L22.2 21.5H13.4L18.4 12.2Z" fill="currentColor" opacity="0.14" />
+            <path d="M15.6 21.5L21.4 11.2L28.6 21.5Z" fill="currentColor" opacity="0.24" />
+            <path d="M3.2 21.5L13.8 4.8L22.2 21.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M16.2 21.5L21.4 11.2L28.6 21.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.85" />
+          </svg>
+          <span>Atlas</span>
+        </button>
+        <button type="button" class="agent-tab" data-world="hermes">
+          <svg class="world-ico" viewBox="0 0 32 26" width="15" height="13" fill="none" aria-hidden="true">
+            <path d="M3 19.5C9.5 18.6 16.2 13.4 28.2 4.2C24.5 11.4 19.4 15.8 11.8 18.4Z" fill="currentColor" opacity="0.28" />
+            <path d="M3 19.5C9.5 18.6 16.2 13.4 28.2 4.2C24.5 11.4 19.4 15.8 11.8 18.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M7.2 21.4C12.8 20.6 18.8 17.2 25.4 11.2C21.0 16.9 16.2 20.2 10.2 21.8" fill="currentColor" opacity="0.18" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" />
+            <path d="M11.6 23.0C16.0 22.4 20.0 20.2 23.4 16.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity="0.72" />
+          </svg>
+          <span>Hermes</span>
+        </button>
+        <button type="button" class="agent-tab" data-world="athena">
+          <svg class="world-ico" viewBox="0 0 32 30" width="15" height="14" fill="none" aria-hidden="true">
+            <path d="M9.2 12.2C9.2 7.8 12.1 5.2 16 5.2s6.8 2.6 6.8 7c0 5.4-2.8 10.6-6.8 12.8-4-2.2-6.8-7.4-6.8-12.8Z" fill="currentColor" opacity="0.18" />
+            <path d="M9.4 9.2C10.8 6.4 13.2 5.2 16 5.2s5.2 1.2 6.6 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            <path d="M9.2 12.2c0 5.4 2.8 10.6 6.8 12.8 4-2.2 6.8-7.4 6.8-12.8" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="13.1" cy="11.4" r="2.1" stroke="currentColor" stroke-width="1.5" />
+            <circle cx="18.9" cy="11.4" r="2.1" stroke="currentColor" stroke-width="1.5" />
+            <circle cx="13.1" cy="11.4" r="0.8" fill="currentColor" />
+            <circle cx="18.9" cy="11.4" r="0.8" fill="currentColor" />
+            <path d="M15.1 14.3L16 16l.9-1.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>Athena</span>
+        </button>
       </nav>
 
       <div class="topbar-right">
@@ -38,31 +82,107 @@
             <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
           </svg>
         </button>
-        <button id="chatsBtn" class="icon-btn" type="button" title="Chats & Projects" aria-label="Open Chats">
+        <button id="chatsBtn" class="icon-btn" type="button" title="Chats &amp; Projects" aria-label="Open Chats">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8Z" />
           </svg>
         </button>
-        <button id="settingsBtn" class="icon-btn" type="button" title="PC Bridge & Settings" aria-label="Settings">
+        <button id="settingsBtn" class="icon-btn settings-btn" type="button" title="PC Connection &amp; Settings" aria-label="Settings">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3" />
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
           </svg>
+          <span id="connDot" class="conn-dot is-preview" title="Local preview mode"></span>
         </button>
       </div>
     </header>
 
     <!-- Main Workspace: Split automatically on iPad Landscape in Athena -->
     <main class="workspace" id="workspace">
-      <!-- Left / Primary Column: Orb Stage + Chat Stream + Composer -->
-      <section class="chat-column">
-        <!-- Hero 3D Glass Orb (shown when idle) -->
+      <!-- Left / Primary Column: Orb Stage OR Athena Study Studio Card + Chat Stream + Composer -->
+      <section class="chat-column" id="chatColumn">
+        <!-- Athena Study Studio Header (shown in iPad Landscape Split-View) -->
+        <div class="athena-card-head" id="athenaCardHead">
+          <div class="athena-head-title">
+            <span class="athena-badge" aria-hidden="true">
+              <svg viewBox="0 0 32 30" width="16" height="15" fill="none">
+                <path d="M9.2 12.2C9.2 7.8 12.1 5.2 16 5.2s6.8 2.6 6.8 7c0 5.4-2.8 10.6-6.8 12.8-4-2.2-6.8-7.4-6.8-12.8Z" fill="currentColor" opacity="0.22" />
+                <path d="M9.4 9.2C10.8 6.4 13.2 5.2 16 5.2s5.2 1.2 6.6 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                <path d="M9.2 12.2c0 5.4 2.8 10.6 6.8 12.8 4-2.2 6.8-7.4 6.8-12.8" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" />
+                <circle cx="13.1" cy="11.4" r="2.1" stroke="currentColor" stroke-width="1.5" />
+                <circle cx="18.9" cy="11.4" r="2.1" stroke="currentColor" stroke-width="1.5" />
+                <circle cx="13.1" cy="11.4" r="0.8" fill="currentColor" />
+                <circle cx="18.9" cy="11.4" r="0.8" fill="currentColor" />
+                <path d="M15.1 14.3L16 16l.9-1.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <span class="athena-head-label">Athena &middot; Study Studio</span>
+          </div>
+          <button id="athenaNewBtn" class="athena-head-btn" type="button" title="New study session" aria-label="New study session">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Calm Structured Starter inside Athena iPad Split-View when no messages yet -->
+        <div class="athena-empty" id="athenaEmpty">
+          <div class="athena-empty-eyebrow">Guided Reasoning</div>
+          <h2 class="athena-empty-title">Sketch on the right, reason together on the left.</h2>
+          <p class="athena-empty-sub">Athena walks through one step at a time from first principles — use Apple Pencil for equations, diagrams, or derivations.</p>
+          <div class="athena-prompts">
+            <button type="button" class="athena-prompt-btn" data-prompt="Walk me through a derivation step-by-step from first principles.">
+              <span class="prompt-dot"></span>
+              <span>Walk through a derivation step-by-step</span>
+            </button>
+            <button type="button" class="athena-prompt-btn" data-prompt="Review my Apple Pencil sketch and check my assumptions.">
+              <span class="prompt-dot"></span>
+              <span>Check my Apple Pencil sketch &amp; equations</span>
+            </button>
+            <button type="button" class="athena-prompt-btn" data-prompt="Quiz me on my current study topic to find any hidden gaps.">
+              <span class="prompt-dot"></span>
+              <span>Diagnostic quiz to uncover blind spots</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Hero 3D LuminousOrb Stage (shown when idle outside Athena split-view) -->
         <div class="orb-stage" id="orbStage">
-          <canvas id="orbCanvas" class="orb-canvas"></canvas>
+          <canvas id="orbCanvas" class="orb-canvas" aria-label="Adrian interactive glass orb"></canvas>
           <div class="stage-rail" id="stageRail">
-            <button type="button" class="stage-agent" data-world="hermes">Hermes</button>
-            <button type="button" class="stage-agent" data-world="atlas">Atlas</button>
-            <button type="button" class="stage-agent" data-world="athena">Athena</button>
+            <button type="button" class="stage-agent" data-world="hermes">
+              <svg class="stage-ico" viewBox="0 0 32 26" width="19" height="16" fill="none" aria-hidden="true">
+                <path d="M3 19.5C9.5 18.6 16.2 13.4 28.2 4.2C24.5 11.4 19.4 15.8 11.8 18.4Z" fill="currentColor" opacity="0.3" />
+                <path d="M3 19.5C9.5 18.6 16.2 13.4 28.2 4.2C24.5 11.4 19.4 15.8 11.8 18.4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M7.2 21.4C12.8 20.6 18.8 17.2 25.4 11.2C21.0 16.9 16.2 20.2 10.2 21.8" fill="currentColor" opacity="0.18" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                <path d="M11.6 23.0C16.0 22.4 20.0 20.2 23.4 16.8" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" opacity="0.72" />
+              </svg>
+              <span>Hermes</span>
+            </button>
+            <button type="button" class="stage-agent" data-world="atlas">
+              <svg class="stage-ico" viewBox="0 0 32 26" width="19" height="16" fill="none" aria-hidden="true">
+                <path d="M3.2 21.5L13.8 4.8L18.4 12.2L13.4 21.5Z" fill="currentColor" opacity="0.36" />
+                <path d="M13.8 4.8L22.2 21.5H13.4L18.4 12.2Z" fill="currentColor" opacity="0.16" />
+                <path d="M15.6 21.5L21.4 11.2L28.6 21.5Z" fill="currentColor" opacity="0.26" />
+                <path d="M3.2 21.5L13.8 4.8L22.2 21.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M16.2 21.5L21.4 11.2L28.6 21.5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" opacity="0.88" />
+              </svg>
+              <span>Atlas</span>
+            </button>
+            <button type="button" class="stage-agent" data-world="athena">
+              <svg class="stage-ico" viewBox="0 0 32 30" width="18" height="17" fill="none" aria-hidden="true">
+                <path d="M9.2 12.2C9.2 7.8 12.1 5.2 16 5.2s6.8 2.6 6.8 7c0 5.4-2.8 10.6-6.8 12.8-4-2.2-6.8-7.4-6.8-12.8Z" fill="currentColor" opacity="0.18" />
+                <path d="M9.4 9.2C10.8 6.4 13.2 5.2 16 5.2s5.2 1.2 6.6 4" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" />
+                <path d="M9.2 12.2c0 5.4 2.8 10.6 6.8 12.8 4-2.2 6.8-7.4 6.8-12.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M7.4 12.8c.4 4.2 2.4 7.6 5.4 9.4M24.6 12.8c-.4 4.2-2.4 7.6-5.4 9.4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" opacity="0.65" />
+                <circle cx="13.1" cy="11.4" r="2.1" stroke="currentColor" stroke-width="1.45" />
+                <circle cx="18.9" cy="11.4" r="2.1" stroke="currentColor" stroke-width="1.45" />
+                <circle cx="13.1" cy="11.4" r="0.75" fill="currentColor" />
+                <circle cx="18.9" cy="11.4" r="0.75" fill="currentColor" />
+                <path d="M15.1 14.3L16 16l.9-1.7" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>Athena</span>
+            </button>
           </div>
         </div>
 
@@ -72,13 +192,49 @@
         <!-- Attachment Chip -->
         <div class="attach-chip-row" id="attachChipRow" hidden>
           <span class="attach-chip">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 3.8h6.8L18.5 8.5v11.7H7a1.5 1.5 0 0 1-1.5-1.5V5.3A1.5 1.5 0 0 1 7 3.8Z" />
+              <path d="M13.8 3.8v4.7h4.7" />
+            </svg>
             <span id="attachName">file.pdf</span>
             <button id="attachClear" type="button" aria-label="Remove attachment">×</button>
           </span>
         </div>
 
-        <!-- Composer (pure translucent when idle; frosted glass pill when typing/chatting) -->
+        <!-- Composer (pure translucent when idle; frosted Liquid Glass pill when typing/chatting) -->
         <div class="composer-wrap">
+          <!-- Liquid Glass Model Picker Popover -->
+          <div id="modelPopover" class="model-popover" role="menu" aria-label="Choose AI model" hidden>
+            <button type="button" class="model-opt" data-model="auto" role="menuitemradio" aria-checked="true">
+              <span class="model-opt-main">
+                <span class="model-opt-name">Auto</span>
+                <span class="model-opt-sub">Smart routing per world</span>
+              </span>
+              <svg class="model-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+            </button>
+            <button type="button" class="model-opt" data-model="gpt" role="menuitemradio" aria-checked="false">
+              <span class="model-opt-main">
+                <span class="model-opt-name">GPT / Sol</span>
+                <span class="model-opt-sub">OpenAI reasoning</span>
+              </span>
+              <svg class="model-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+            </button>
+            <button type="button" class="model-opt" data-model="gemini" role="menuitemradio" aria-checked="false">
+              <span class="model-opt-main">
+                <span class="model-opt-name">Gemini</span>
+                <span class="model-opt-sub">Google multimodal</span>
+              </span>
+              <svg class="model-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+            </button>
+            <button type="button" class="model-opt" data-model="claude" role="menuitemradio" aria-checked="false">
+              <span class="model-opt-main">
+                <span class="model-opt-name">Claude</span>
+                <span class="model-opt-sub">Anthropic writing &amp; depth</span>
+              </span>
+              <svg class="model-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
+            </button>
+          </div>
+
           <div class="composer-pill" id="composerPill">
             <input id="fileInput" type="file" hidden />
             <button id="attachBtn" class="comp-btn" type="button" title="Attach PDF or file" aria-label="Attach file">
@@ -87,6 +243,15 @@
               </svg>
             </button>
             <textarea id="draftInput" class="draft-input" rows="1" placeholder="What needs my attention today?"></textarea>
+            <button id="modelBtn" class="model-pill" type="button" aria-haspopup="menu" aria-expanded="false" title="Switch AI model">
+              <svg class="model-spark" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3.5l2.1 6.4 6.4 2.1-6.4 2.1L12 20.5l-2.1-6.4-6.4-2.1 6.4-2.1L12 3.5Z" />
+              </svg>
+              <span id="modelLabel">Auto</span>
+              <svg class="model-chev" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 14l5-5 5 5" />
+              </svg>
+            </button>
             <button id="sendBtn" class="send-btn" type="button" disabled aria-label="Send">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 19V5M5 12l7-7 7 7" />
@@ -100,12 +265,47 @@
       <section class="pencil-pane" id="pencilPane" aria-label="Athena Apple Pencil Canvas">
         <canvas id="sketchCanvas" class="sketch-canvas"></canvas>
         <div class="sketch-toolbar">
-          <button type="button" class="sk-btn is-active" data-tool="pen" title="Apple Pencil Pen">Pen</button>
-          <button type="button" class="sk-btn" data-tool="accent" title="Lavender Highlight">Violet</button>
-          <button type="button" class="sk-btn" data-tool="eraser" title="Eraser">Erase</button>
-          <button type="button" class="sk-btn" id="skUndo" title="Undo">Undo</button>
-          <button type="button" class="sk-btn" id="skClear" title="Clear">Clear</button>
-          <button type="button" class="sk-btn is-live" id="skSend" title="Send canvas to Athena">Send to Athena</button>
+          <button type="button" class="sk-btn is-active" data-tool="pen" title="Apple Pencil Pen">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16.5 4.5l3 3L8 19l-4 1 1-4L16.5 4.5Z" />
+            </svg>
+            <span>Pen</span>
+          </button>
+          <button type="button" class="sk-btn" data-tool="accent" title="Violet Highlight">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m9 11-6 6v3h9l3-3" />
+              <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
+            </svg>
+            <span>Violet</span>
+          </button>
+          <button type="button" class="sk-btn" data-tool="eraser" title="Eraser">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m7 21-4.3-4.3a2 2 0 0 1 0-2.8l9.9-9.9a2 2 0 0 1 2.8 0l5.9 5.9a2 2 0 0 1 0 2.8L13 21H7Z" />
+              <path d="M22 21H7" />
+              <path d="m5 11 9 9" />
+            </svg>
+            <span>Erase</span>
+          </button>
+          <span class="sk-sep" aria-hidden="true"></span>
+          <button type="button" class="sk-btn" id="skUndo" title="Undo">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 14L4 9l5-5" />
+              <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+            </svg>
+            <span>Undo</span>
+          </button>
+          <button type="button" class="sk-btn" id="skClear" title="Clear canvas">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.5 7h15M9.5 4.5h5M7 7l.9 12.2a1.6 1.6 0 0 0 1.6 1.5h5a1.6 1.6 0 0 0 1.6-1.5L17 7" />
+            </svg>
+            <span>Clear</span>
+          </button>
+          <button type="button" class="sk-btn is-live" id="skSend" title="Send canvas to Athena">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20.5 4.2L10.3 14.4M20.5 4.2L14 20.2l-3.7-5.8L4.5 10.7l16-6.5Z" />
+            </svg>
+            <span>Send to Athena</span>
+          </button>
         </div>
       </section>
     </main>
@@ -121,23 +321,31 @@
     <div id="drawerBody" class="drawer-body"></div>
   </aside>
 
-  <!-- Tailscale PC Bridge Settings Modal -->
+  <!-- Friendly PC Connection Settings Modal -->
   <div id="settingsModal" class="modal-backdrop" hidden>
-    <div class="modal-card">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <div class="modal-head">
-        <h3>PC Bridge &amp; Appearance</h3>
-        <button id="closeSettings" type="button" class="icon-btn" aria-label="Close">×</button>
+        <h3 id="settingsTitle">Connect to Your PC</h3>
+        <button id="closeSettings" type="button" class="modal-close-btn" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+          </svg>
+        </button>
       </div>
       <div class="modal-body">
+        <p class="modal-hint">Turn on Tailscale on this device, then copy these from Adrian on your PC.</p>
         <label class="field">
-          <span>PC Tailscale / LAN URL</span>
-          <input id="bridgeUrlInput" type="url" placeholder="http://100.x.x.x:47821" />
+          <span>PC Address</span>
+          <input id="bridgeUrlInput" type="url" inputmode="url" autocomplete="off" placeholder="http://100.x.x.x:47821" />
         </label>
         <label class="field">
-          <span>Bridge Secret Token</span>
-          <input id="bridgeTokenInput" type="password" placeholder="Paste token from adrian-mobile-server.cjs" />
+          <span>Secret Key</span>
+          <input id="bridgeTokenInput" type="password" autocomplete="off" placeholder="Paste your secret key" />
         </label>
-        <div id="bridgeStatus" class="bridge-status">Not connected — running in local preview mode.</div>
+        <div id="bridgeStatus" class="bridge-status is-preview">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="bridgeStatusText">Local preview mode — connect your PC to sync live.</span>
+        </div>
         <div class="modal-actions">
           <button id="testBridgeBtn" type="button" class="btn-secondary">Test Connection</button>
           <button id="saveBridgeBtn" type="button" class="btn-primary">Save</button>
@@ -146,6 +354,7 @@
     </div>
   </div>
 
+  <script src="./orb.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

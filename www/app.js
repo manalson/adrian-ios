@@ -16,14 +16,22 @@
     },
   };
 
-  const ORB_PALETTES = {
-    adrian: { core: [248, 253, 255], p: [48, 168, 255], s: [12, 92, 212], rim: [214, 242, 255] },
-    atlas:  { core: [240, 255, 252], p: [42, 186, 172], s: [14, 112, 118], rim: [190, 246, 238] },
-    hermes: { core: [255, 250, 236], p: [244, 166, 56], s: [186, 98, 18], rim: [255, 232, 174] },
-    athena: { core: [252, 246, 255], p: [168, 118, 248], s: [98, 56, 204], rim: [232, 214, 255] },
+  const MODELS = {
+    auto:   { label: 'Auto' },
+    gpt:    { label: 'GPT / Sol' },
+    gemini: { label: 'Gemini' },
+    claude: { label: 'Claude' },
   };
 
-  const AGENT_COLORS_DARK  = { adrian: '#60a5fa', atlas: '#2dd4bf', hermes: '#f59e0b', athena: '#c084fc' };
+  const WORLD_NAMES = { adrian: 'Adrian', atlas: 'Atlas', hermes: 'Hermes', athena: 'Athena' };
+  const WORLD_SVGS = {
+    adrian: '<svg viewBox="0 0 32 32" width="13" height="13" fill="none"><path d="M7.6 21.5A10.2 10.2 0 1 1 25 11.6A8.8 8.8 0 1 0 10 20.3A10.2 10.2 0 0 1 7.6 21.5Z" fill="currentColor"/></svg>',
+    atlas:  '<svg viewBox="0 0 32 26" width="13" height="11" fill="none"><path d="M3.2 21.5L13.8 4.8L22.2 21.5" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M16.2 21.5L21.4 11.2L28.6 21.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/></svg>',
+    hermes: '<svg viewBox="0 0 32 26" width="13" height="11" fill="none"><path d="M3 19.5C9.5 18.6 16.2 13.4 28.2 4.2C24.5 11.4 19.4 15.8 11.8 18.4" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.2 21.4C12.8 20.6 18.8 17.2 25.4 11.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    athena: '<svg viewBox="0 0 32 30" width="13" height="12" fill="none"><path d="M9.2 12.2C9.2 7.8 12.1 5.2 16 5.2s6.8 2.6 6.8 7c0 5.4-2.8 10.6-6.8 12.8-4-2.2-6.8-7.4-6.8-12.8Z" stroke="currentColor" stroke-width="1.9"/><circle cx="13.1" cy="11.4" r="1.8" fill="currentColor"/><circle cx="18.9" cy="11.4" r="1.8" fill="currentColor"/></svg>',
+  };
+
+  const AGENT_COLORS_DARK  = { adrian: '#60a5fa', atlas: '#2dd4bf', hermes: '#f59e0b', athena: '#a78bfa' };
   const AGENT_COLORS_LIGHT = { adrian: '#0284c7', atlas: '#0f766e', hermes: '#c26a08', athena: '#6d28d9' };
 
   const store = {
@@ -40,8 +48,10 @@
   const saved = store.load();
   let world = saved.world || 'adrian';
   let mode = saved.mode || 'light';
+  let selectedModel = MODELS[saved.model] ? saved.model : 'auto';
   let bridgeUrl = saved.bridgeUrl || '';
   let bridgeToken = saved.bridgeToken || '';
+  let bridgeConnected = Boolean(saved.bridgeConnected && bridgeUrl && bridgeToken);
   let chats = Array.isArray(saved.chats) ? saved.chats : [];
   let activeChat = null;
   let attachment = null;
@@ -49,6 +59,8 @@
 
   const $ = id => document.getElementById(id);
   const bgLayer = $('bgLayer');
+  const orbStage = $('orbStage');
+  const orbCanvas = $('orbCanvas');
   const messagesEl = $('messages');
   const draftInput = $('draftInput');
   const composerPill = $('composerPill');
@@ -58,23 +70,190 @@
   const chatsDrawer = $('chatsDrawer');
   const drawerBackdrop = $('drawerBackdrop');
   const drawerBody = $('drawerBody');
+  const modeIcon = $('modeIcon');
+  const connDot = $('connDot');
+  const modelBtn = $('modelBtn');
+  const modelLabel = $('modelLabel');
+  const modelPopover = $('modelPopover');
+  const settingsModal = $('settingsModal');
+  const bridgeUrlInput = $('bridgeUrlInput');
+  const bridgeTokenInput = $('bridgeTokenInput');
+  const bridgeStatus = $('bridgeStatus');
+  const bridgeStatusText = $('bridgeStatusText');
 
-  function syncTheme() {
+  // --- Instantiate REAL LuminousOrb ---
+  const orb = new window.LuminousOrb(orbCanvas, { world, mode });
+
+  orbCanvas.addEventListener('pointerdown', () => {
+    orb.triggerBurst();
+  });
+  orbStage.addEventListener('pointermove', e => {
+    const r = orbCanvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const nx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+    const ny = ((e.clientY - r.top) / r.height - 0.5) * 2;
+    orb.setPointer(nx, ny);
+  });
+  orbStage.addEventListener('pointerleave', () => orb.setPointer(0, 0));
+
+  // --- Safe, Clean Markdown Renderer for Assistant Messages ---
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderInline(str) {
+    let s = escapeHtml(str);
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    return s;
+  }
+
+  function renderMarkdown(md) {
+    const src = String(md || '').replace(/\r\n/g, '\n');
+    const codeBlocks = [];
+    const withTokens = src.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, _lang, code) => {
+      const idx = codeBlocks.length;
+      codeBlocks.push(`<pre><code>${escapeHtml(code.replace(/\n$/, ''))}</code></pre>`);
+      return `\u0000CODE${idx}\u0000`;
+    });
+
+    const lines = withTokens.split('\n');
+    const out = [];
+    let listType = null;
+    let para = [];
+
+    const flushPara = () => {
+      if (!para.length) return;
+      out.push(`<p>${para.map(renderInline).join('<br>')}</p>`);
+      para = [];
+    };
+    const closeList = () => {
+      if (!listType) return;
+      out.push(listType === 'ul' ? '</ul>' : '</ol>');
+      listType = null;
+    };
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      const codeMatch = trimmed.match(/^\u0000CODE(\d+)\u0000$/);
+      if (codeMatch) {
+        flushPara(); closeList();
+        out.push(codeBlocks[Number(codeMatch[1])]);
+        continue;
+      }
+      if (!trimmed) {
+        flushPara(); closeList();
+        continue;
+      }
+      const hMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
+      if (hMatch) {
+        flushPara(); closeList();
+        const lvl = hMatch[1].length;
+        out.push(`<h${lvl}>${renderInline(hMatch[2])}</h${lvl}>`);
+        continue;
+      }
+      const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+      if (ulMatch) {
+        flushPara();
+        if (listType !== 'ul') { closeList(); out.push('<ul>'); listType = 'ul'; }
+        out.push(`<li>${renderInline(ulMatch[1])}</li>`);
+        continue;
+      }
+      const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+      if (olMatch) {
+        flushPara();
+        if (listType !== 'ol') { closeList(); out.push('<ol>'); listType = 'ol'; }
+        out.push(`<li>${renderInline(olMatch[1])}</li>`);
+        continue;
+      }
+      closeList();
+      para.push(line);
+    }
+    flushPara();
+    closeList();
+    return out.join('');
+  }
+
+  function syncConnectionIndicator(state, message) {
+    connDot.classList.remove('is-connected', 'is-preview', 'is-testing');
+    bridgeStatus.classList.remove('is-connected', 'is-preview');
+    if (state === 'connected') {
+      connDot.classList.add('is-connected');
+      connDot.title = 'Connected to PC';
+      bridgeStatus.classList.add('is-connected');
+      bridgeStatusText.textContent = message || 'Connected to your PC.';
+    } else if (state === 'testing') {
+      connDot.classList.add('is-testing');
+      connDot.title = 'Testing PC connection…';
+      bridgeStatus.classList.add('is-preview');
+      bridgeStatusText.textContent = message || 'Testing connection…';
+    } else {
+      connDot.classList.add('is-preview');
+      connDot.title = 'Local preview mode';
+      bridgeStatus.classList.add('is-preview');
+      bridgeStatusText.textContent = message || 'Local preview mode — connect your PC to sync live.';
+    }
+  }
+
+  function syncModelUI() {
+    modelLabel.textContent = (MODELS[selectedModel] || MODELS.auto).label;
+    for (const opt of modelPopover.querySelectorAll('.model-opt')) {
+      const sel = opt.dataset.model === selectedModel;
+      opt.classList.toggle('is-selected', sel);
+      opt.setAttribute('aria-checked', sel ? 'true' : 'false');
+    }
+    store.save({ model: selectedModel });
+  }
+
+  function openModelPopover() {
+    modelPopover.hidden = false;
+    modelBtn.setAttribute('aria-expanded', 'true');
+    composerPill.classList.add('is-picker-open');
+  }
+  function closeModelPopover() {
+    modelPopover.hidden = true;
+    modelBtn.setAttribute('aria-expanded', 'false');
+    composerPill.classList.remove('is-picker-open');
+  }
+
+  function updateModeIcon() {
+    if (mode === 'dark') {
+      modeIcon.innerHTML = '<circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" />';
+    } else {
+      modeIcon.innerHTML = '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />';
+    }
+  }
+
+  function syncTheme(animateStage = false) {
     document.body.dataset.world = world;
     document.body.dataset.mode = mode;
     document.body.dataset.conversing = activeChat && activeChat.messages.length ? 'true' : 'false';
+    document.body.dataset.sending = sending ? 'true' : 'false';
     const wp = (WALLPAPERS[mode] || WALLPAPERS.light)[world] || WALLPAPERS.light.adrian;
     bgLayer.style.backgroundImage = `url("${wp}")`;
     for (const b of document.querySelectorAll('.agent-tab')) {
       b.classList.toggle('is-active', b.dataset.world === world);
     }
     draftInput.placeholder = world === 'athena'
-      ? 'Ask Athena to walk through a step…'
+      ? 'Ask Athena about a step…'
       : world === 'atlas'
         ? 'Message Atlas…'
         : world === 'hermes'
           ? 'Message Hermes…'
           : 'What needs my attention today?';
+    updateModeIcon();
+    orb.setTheme(world, mode);
+    orb.setActivity(sending ? 'thinking' : (draftInput.value.trim() ? 'typing' : 'idle'));
+    if (animateStage && orbStage) {
+      orbStage.style.animation = 'none';
+      void orbStage.offsetWidth;
+      orbStage.style.animation = '';
+    }
     store.save({ world, mode });
     renderDrawer();
   }
@@ -85,23 +264,51 @@
     sendBtn.disabled = sending || !has;
     attachChipRow.hidden = !attachment;
     if (attachment) attachName.textContent = attachment.name;
+    if (!sending) orb.setActivity(has ? 'typing' : 'idle');
   }
 
   function renderMessages() {
     messagesEl.innerHTML = '';
     const msgs = activeChat?.messages || [];
     for (const m of msgs) {
+      if (m.role === 'user' && m.attachmentName) {
+        const pill = document.createElement('div');
+        pill.className = 'msg-attach-pill';
+        pill.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.8h6.8L18.5 8.5v11.7H7a1.5 1.5 0 0 1-1.5-1.5V5.3A1.5 1.5 0 0 1 7 3.8Z"/><path d="M13.8 3.8v4.7h4.7"/></svg><span>${escapeHtml(m.attachmentName)}</span>`;
+        messagesEl.appendChild(pill);
+      }
+
       const card = document.createElement('div');
       card.className = `msg ${m.role === 'user' ? 'is-user' : 'is-assistant'}`;
       if (m.role !== 'user') {
+        const ag = m.agent || world;
         const meta = document.createElement('div');
         meta.className = 'msg-meta';
-        meta.textContent = (m.agent || world).toUpperCase();
+        meta.innerHTML = `<span class="msg-world-badge">${WORLD_SVGS[ag] || WORLD_SVGS.adrian}</span><span>${WORLD_NAMES[ag] || 'Adrian'}</span>${m.model && m.model !== 'auto' ? `<span class="msg-model-tag">${escapeHtml(MODELS[m.model]?.label || m.model)}</span>` : ''}`;
         card.appendChild(meta);
+
+        const body = document.createElement('div');
+        body.className = 'md-body';
+        body.innerHTML = renderMarkdown(m.text);
+        card.appendChild(body);
+      } else {
+        card.textContent = m.text;
       }
-      const body = document.createElement('div');
-      body.textContent = m.text;
-      card.appendChild(body);
+      messagesEl.appendChild(card);
+    }
+
+    if (sending) {
+      const card = document.createElement('div');
+      card.className = 'msg is-assistant';
+      const meta = document.createElement('div');
+      meta.className = 'msg-meta';
+      meta.innerHTML = `<span class="msg-world-badge">${WORLD_SVGS[world] || WORLD_SVGS.adrian}</span><span>${WORLD_NAMES[world] || 'Adrian'}</span>`;
+      card.appendChild(meta);
+      const dots = document.createElement('div');
+      dots.className = 'msg-thinking';
+      dots.setAttribute('aria-label', 'Thinking');
+      dots.innerHTML = '<span></span><span></span><span></span>';
+      card.appendChild(dots);
       messagesEl.appendChild(card);
     }
     messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -139,8 +346,9 @@
     if (!chats.length) {
       const empty = document.createElement('div');
       empty.style.fontSize = '13px';
-      empty.style.opacity = '0.65';
-      empty.textContent = 'No chats yet.';
+      empty.style.opacity = '0.68';
+      empty.style.padding = '6px 4px';
+      empty.textContent = 'No chats yet. Start a conversation below.';
       drawerBody.appendChild(empty);
       return;
     }
@@ -161,6 +369,7 @@
   }
 
   function openDrawer() {
+    closeModelPopover();
     chatsDrawer.classList.add('is-open');
     chatsDrawer.setAttribute('aria-hidden', 'false');
     drawerBackdrop.hidden = false;
@@ -212,9 +421,12 @@
     return pieces.join(' ').replace(/\s+/g, ' ').trim();
   }
 
-  async function sendMessage(sketchDataUrl = null) {
-    const raw = draftInput.value.trim();
+  async function sendMessage(sketchDataUrl = null, presetText = null) {
+    const raw = (presetText !== null ? presetText : draftInput.value).trim();
     if (sending || (!raw && !attachment && !sketchDataUrl)) return;
+    closeModelPopover();
+    orb.triggerBurst();
+
     const text = raw || (sketchDataUrl ? 'Review my Apple Pencil sketch.' : `Attached ${attachment.name}. Review and update my plan.`);
 
     if (!activeChat) {
@@ -229,9 +441,15 @@
       chats = [activeChat, ...chats];
     }
     if (!activeChat.agents.includes(world)) activeChat.agents.push(world);
-    activeChat.messages.push({ role: 'user', text, agent: world });
-    activeChat.updated = Date.now();
     const curAttach = attachment;
+    activeChat.messages.push({
+      role: 'user',
+      text,
+      agent: world,
+      attachmentName: curAttach?.name || (sketchDataUrl ? 'Athena_Sketch.png' : ''),
+    });
+    activeChat.updated = Date.now();
+    const curModel = selectedModel;
     draftInput.value = '';
     draftInput.style.height = 'auto';
     attachment = null;
@@ -250,6 +468,7 @@
           },
           body: JSON.stringify({
             world,
+            model: curModel,
             message: text,
             history: activeChat.messages.slice(-10),
             attachmentName: curAttach?.name || '',
@@ -258,73 +477,28 @@
           }),
         });
         const data = await res.json();
-        replyText = data.reply || data.error || 'No response from PC bridge.';
-      } catch (err) {
-        replyText = `Could not reach PC bridge (${bridgeUrl}). Make sure Tailscale is on and adrian-mobile-server.cjs is running on your PC.`;
+        replyText = data.reply || data.error || 'No response from your PC.';
+        if (res.ok) {
+          bridgeConnected = true;
+          store.save({ bridgeConnected: true });
+          syncConnectionIndicator('connected', 'Connected to your PC.');
+        }
+      } catch {
+        bridgeConnected = false;
+        syncConnectionIndicator('preview', 'Could not reach your PC. Check Tailscale.');
+        replyText = `**Could not reach your PC** (\`${bridgeUrl}\`).\n\n- Turn on **Tailscale** on this device\n- Make sure **Adrian** is running on your PC`;
       }
     } else {
-      replyText = `Preview mode (${world.toUpperCase()}): Open Settings (gear icon) and enter your PC Tailscale URL + token from adrian-mobile-server.cjs to connect live to your Obsidian vault.`;
+      const mLabel = (MODELS[curModel] || MODELS.auto).label;
+      replyText = `### Preview Mode (${WORLD_NAMES[world] || 'Adrian'} · ${mLabel})\n\nTap the **gear icon** in the top right and enter your **PC Address** and **Secret Key** to sync live with your Obsidian vault.`;
     }
 
-    activeChat.messages.push({ role: 'assistant', text: replyText, agent: world });
+    activeChat.messages.push({ role: 'assistant', text: replyText, agent: world, model: curModel });
     store.save({ chats: chats.slice(0, 100) });
     sending = false;
     syncComposer();
     renderMessages();
   }
-
-  // --- Classic 3D Refractive Glass Orb ---
-  const orbCanvas = $('orbCanvas');
-  const orbCtx = orbCanvas.getContext('2d');
-  let orbTime = 0;
-  function drawOrb() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = orbCanvas.clientWidth || 240;
-    const h = orbCanvas.clientHeight || 240;
-    if (orbCanvas.width !== Math.round(w * dpr) || orbCanvas.height !== Math.round(h * dpr)) {
-      orbCanvas.width = Math.round(w * dpr);
-      orbCanvas.height = Math.round(h * dpr);
-    }
-    orbTime += 0.014;
-    const P = ORB_PALETTES[world] || ORB_PALETTES.adrian;
-    const cx = w * 0.5, cy = h * 0.5 + Math.sin(orbTime * 1.4) * 3;
-    const r = Math.min(w, h) * 0.38;
-    const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-
-    orbCtx.save();
-    orbCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    orbCtx.clearRect(0, 0, w, h);
-
-    // Outer halo
-    const halo = orbCtx.createRadialGradient(cx, cy, r * 0.4, cx, cy, r * 1.45);
-    halo.addColorStop(0, rgba(P.p, 0.32));
-    halo.addColorStop(1, rgba(P.p, 0));
-    orbCtx.fillStyle = halo;
-    orbCtx.beginPath(); orbCtx.arc(cx, cy, r * 1.45, 0, Math.PI * 2); orbCtx.fill();
-
-    // Sphere body
-    const body = orbCtx.createRadialGradient(cx - r * 0.32, cy - r * 0.34, r * 0.06, cx, cy, r);
-    body.addColorStop(0, rgba(P.core, 0.94));
-    body.addColorStop(0.38, rgba(P.p, 0.62));
-    body.addColorStop(0.84, rgba(P.s, 0.78));
-    body.addColorStop(1, rgba(P.rim, 0.88));
-    orbCtx.fillStyle = body;
-    orbCtx.beginPath(); orbCtx.arc(cx, cy, r, 0, Math.PI * 2); orbCtx.fill();
-
-    // Glossy specular crescent
-    orbCtx.fillStyle = 'rgba(255,255,255,0.52)';
-    orbCtx.beginPath();
-    orbCtx.ellipse(cx - r * 0.28, cy - r * 0.36, r * 0.32, r * 0.14, -0.52, 0, Math.PI * 2);
-    orbCtx.fill();
-
-    // Crisp rim
-    orbCtx.strokeStyle = rgba(P.rim, 0.85);
-    orbCtx.lineWidth = 1.4;
-    orbCtx.beginPath(); orbCtx.arc(cx, cy, r, 0, Math.PI * 2); orbCtx.stroke();
-    orbCtx.restore();
-    requestAnimationFrame(drawOrb);
-  }
-  requestAnimationFrame(drawOrb);
 
   // --- iPad Apple Pencil Infinite Canvas (Athena) ---
   const skCanvas = $('sketchCanvas');
@@ -354,6 +528,7 @@
       if (st.pts.length < 2) continue;
       skCtx.strokeStyle = st.color;
       skCtx.lineWidth = st.width;
+      skCtx.globalAlpha = st.alpha ?? 1;
       skCtx.globalCompositeOperation = st.erase ? 'destination-out' : 'source-over';
       skCtx.beginPath();
       skCtx.moveTo(st.pts[0][0], st.pts[0][1]);
@@ -363,15 +538,16 @@
     skCtx.restore();
   }
   skCanvas.addEventListener('pointerdown', e => {
-    // Automatic Apple Pencil palm rejection when pen is used
     if (e.pointerType === 'touch' && strokes.some(s => s.isPen)) return;
     resizeSketch();
     const r = skCanvas.getBoundingClientRect();
     const erase = skTool === 'eraser';
-    const color = skTool === 'accent' ? '#c084fc' : (mode === 'light' ? '#18142c' : '#f8fafc');
+    const isHighlight = skTool === 'accent';
+    const color = isHighlight ? '#a78bfa' : (mode === 'light' ? '#18142c' : '#f8fafc');
     curStroke = {
       color,
-      width: erase ? 22 : (e.pointerType === 'pen' ? Math.max(1.8, (e.pressure || 0.5) * 4.2) : 2.6),
+      alpha: isHighlight ? 0.45 : 1,
+      width: erase ? 22 : (isHighlight ? 14 : (e.pointerType === 'pen' ? Math.max(1.8, (e.pressure || 0.5) * 4.2) : 2.6)),
       erase,
       isPen: e.pointerType === 'pen',
       pts: [[e.clientX - r.left, e.clientY - r.top]],
@@ -400,18 +576,34 @@
     sendMessage(skCanvas.toDataURL('image/png'));
   });
 
+  // Athena starter prompt buttons
+  for (const pb of document.querySelectorAll('.athena-prompt-btn')) {
+    pb.addEventListener('click', () => {
+      sendMessage(null, pb.dataset.prompt || '');
+    });
+  }
+  $('athenaNewBtn').addEventListener('click', () => {
+    activeChat = null;
+    renderMessages();
+  });
+
   // --- Wire Controls ---
   for (const b of document.querySelectorAll('[data-world]')) {
     b.addEventListener('click', () => {
-      world = b.dataset.world;
-      syncTheme();
+      const next = b.dataset.world;
+      const changed = next !== world;
+      world = next;
+      closeModelPopover();
+      syncTheme(changed);
       if (world === 'athena') setTimeout(resizeSketch, 60);
     });
   }
   $('brandBtn').addEventListener('click', () => {
     world = 'adrian';
     activeChat = null;
+    closeModelPopover();
     renderMessages();
+    orb.triggerBurst();
   });
   $('modeBtn').addEventListener('click', () => {
     mode = mode === 'light' ? 'dark' : 'light';
@@ -423,6 +615,33 @@
     activeChat = null;
     closeDrawer();
     renderMessages();
+  });
+
+  // Model Picker events
+  modelBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (modelPopover.hidden) openModelPopover();
+    else closeModelPopover();
+  });
+  for (const opt of modelPopover.querySelectorAll('.model-opt')) {
+    opt.addEventListener('click', e => {
+      e.stopPropagation();
+      selectedModel = opt.dataset.model;
+      syncModelUI();
+      closeModelPopover();
+    });
+  }
+  document.addEventListener('click', e => {
+    if (!modelPopover.hidden && !modelPopover.contains(e.target) && !modelBtn.contains(e.target)) {
+      closeModelPopover();
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      closeModelPopover();
+      if (!settingsModal.hidden) settingsModal.hidden = true;
+      if (chatsDrawer.classList.contains('is-open')) closeDrawer();
+    }
   });
 
   $('attachBtn').addEventListener('click', () => $('fileInput').click());
@@ -455,36 +674,79 @@
   sendBtn.addEventListener('click', () => sendMessage());
 
   // Settings Modal
-  const settingsModal = $('settingsModal');
-  const bridgeUrlInput = $('bridgeUrlInput');
-  const bridgeTokenInput = $('bridgeTokenInput');
-  const bridgeStatus = $('bridgeStatus');
   $('settingsBtn').addEventListener('click', () => {
+    closeModelPopover();
     bridgeUrlInput.value = bridgeUrl;
     bridgeTokenInput.value = bridgeToken;
     settingsModal.hidden = false;
   });
   $('closeSettings').addEventListener('click', () => { settingsModal.hidden = true; });
+  settingsModal.addEventListener('click', e => {
+    if (e.target === settingsModal) settingsModal.hidden = true;
+  });
   $('saveBridgeBtn').addEventListener('click', () => {
     bridgeUrl = bridgeUrlInput.value.trim();
     bridgeToken = bridgeTokenInput.value.trim();
-    store.save({ bridgeUrl, bridgeToken });
-    bridgeStatus.textContent = bridgeUrl ? 'Saved! Tap Test Connection to verify.' : 'Cleared.';
+    if (!bridgeUrl || !bridgeToken) {
+      bridgeConnected = false;
+      store.save({ bridgeUrl, bridgeToken, bridgeConnected: false });
+      syncConnectionIndicator('preview', 'Cleared — running in local preview mode.');
+    } else {
+      store.save({ bridgeUrl, bridgeToken });
+      syncConnectionIndicator(bridgeConnected ? 'connected' : 'preview', 'Saved! Tap Test Connection to verify.');
+    }
   });
   $('testBridgeBtn').addEventListener('click', async () => {
     const u = bridgeUrlInput.value.trim().replace(/\/+$/, '');
     const t = bridgeTokenInput.value.trim();
-    if (!u || !t) { bridgeStatus.textContent = 'Enter both URL and token first.'; return; }
-    bridgeStatus.textContent = 'Testing…';
+    if (!u || !t) {
+      syncConnectionIndicator('preview', 'Enter both PC Address and Secret Key first.');
+      return;
+    }
+    syncConnectionIndicator('testing', 'Testing connection to your PC…');
     try {
       const r = await fetch(`${u}/api/health`, { headers: { Authorization: `Bearer ${t}` } });
       const d = await r.json();
-      bridgeStatus.textContent = d.ok ? `Connected! Vault: ${d.vaultRoot}` : (d.error || 'Connection failed.');
+      if (d.ok) {
+        bridgeUrl = u;
+        bridgeToken = t;
+        bridgeConnected = true;
+        store.save({ bridgeUrl, bridgeToken, bridgeConnected: true });
+        syncConnectionIndicator('connected', 'Connected to your PC!');
+      } else {
+        bridgeConnected = false;
+        store.save({ bridgeConnected: false });
+        syncConnectionIndicator('preview', d.error || 'Could not verify secret key.');
+      }
     } catch {
-      bridgeStatus.textContent = 'Could not reach PC bridge. Check Tailscale and firewall.';
+      bridgeConnected = false;
+      store.save({ bridgeConnected: false });
+      syncConnectionIndicator('preview', 'Could not reach your PC. Check Tailscale and make sure Adrian is open.');
     }
   });
 
+  // Expose tiny verification hook for automated visual QA without affecting runtime
+  window.__adrianTest = {
+    setState(opts = {}) {
+      if (opts.world) world = opts.world;
+      if (opts.mode) mode = opts.mode;
+      if (opts.model && MODELS[opts.model]) { selectedModel = opts.model; syncModelUI(); }
+      if (opts.chat !== undefined) activeChat = opts.chat;
+      if (opts.chats) chats = opts.chats;
+      renderMessages();
+      if (opts.openModel) openModelPopover();
+      else closeModelPopover();
+      if (opts.openDrawer) openDrawer();
+      else closeDrawer();
+      if (world === 'athena') setTimeout(resizeSketch, 30);
+    },
+  };
+
+  syncModelUI();
+  syncConnectionIndicator(
+    bridgeConnected ? 'connected' : 'preview',
+    bridgeConnected ? 'Connected to your PC.' : 'Local preview mode — connect your PC to sync live.'
+  );
   syncTheme();
   syncComposer();
 })();

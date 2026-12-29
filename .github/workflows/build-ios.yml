@@ -19,6 +19,9 @@ jobs:
         run: |
           npm install
           npx cap add ios
+          if [ -f resources/icon.png ]; then
+            cp resources/icon.png ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+          fi
           npx cap sync ios
 
       - name: Add iOS Permissions (Mic, Local Network, HTTP Tailscale)
