@@ -16,7 +16,6 @@
     },
   };
 
-  // Full Desktop-matched Model & Smart Auto Routing Catalog
   const MODEL_GROUPS = [
     {
       group: 'Auto',
@@ -65,6 +64,9 @@
     xhigh:  { short: 'XHigh', hint: 'Extended careful analysis' },
   };
 
+  const PAPER_MODES = ['dots', 'grid', 'lined', 'blank'];
+  const PAPER_LABELS = { dots: 'Dots', grid: 'Grid', lined: 'Lined', blank: 'Blank' };
+
   function migrateModelId(raw) {
     const s = String(raw || 'auto').trim().toLowerCase();
     if (MODELS[s]) return s;
@@ -100,10 +102,17 @@
   let mode = saved.mode === 'dark' ? 'dark' : 'light';
   let selectedModel = migrateModelId(saved.model);
   let selectedEffort = EFFORTS[saved.effort] ? saved.effort : 'medium';
+  let paperMode = PAPER_MODES.includes(saved.paper) ? saved.paper : 'dots';
+  let athenaPane = 'chat'; // 'chat' | 'canvas' (used on < 820px portrait / phone)
+  let drawerTab = 'chats'; // 'chats' | 'vault'
+  let drawerQuery = '';
+  let vaultFiles = [];
+  let vaultLoading = false;
+  let openVaultNote = null; // { path, content, basename }
+
   let bridgeUrl = saved.bridgeUrl || '';
   let bridgeToken = saved.bridgeToken || '';
 
-  // Auto-detect PC bridge URL & optional ?token= when opened directly from the PC server in Safari
   try {
     const loc = window.location;
     if (/^https?:$/i.test(loc.protocol) && loc.host && !bridgeUrl) {
@@ -128,6 +137,7 @@
   const orbStage = $('orbStage');
   const orbCanvas = $('orbCanvas');
   const messagesEl = $('messages');
+  const scrollBottomBtn = $('scrollBottomBtn');
   const draftInput = $('draftInput');
   const composerPill = $('composerPill');
   const sendBtn = $('sendBtn');
@@ -137,6 +147,7 @@
   const chatsDrawer = $('chatsDrawer');
   const drawerBackdrop = $('drawerBackdrop');
   const drawerBody = $('drawerBody');
+  const drawerSearchInput = $('drawerSearchInput');
   const modeIcon = $('modeIcon');
   const connDot = $('connDot');
   const modelBtn = $('modelBtn');
@@ -154,13 +165,23 @@
   const toggleTokenVis = $('toggleTokenVis');
   const bridgeStatus = $('bridgeStatus');
   const bridgeStatusText = $('bridgeStatusText');
+  const noteModal = $('noteModal');
+  const noteModalPath = $('noteModalPath');
+  const noteModalTitle = $('noteModalTitle');
+  const noteModalBody = $('noteModalBody');
+  const attachVaultNoteBtn = $('attachVaultNoteBtn');
+  const sketchLightbox = $('sketchLightbox');
+  const lightboxImg = $('lightboxImg');
+  const sketchCountBadge = $('sketchCountBadge');
+  const skPaperBtn = $('skPaperBtn');
+  const skZoomMeta = $('skZoomMeta');
+  const skResetViewBtn = $('skResetViewBtn');
+  const skRedoBtn = $('skRedo');
 
   // --- Instantiate REAL LuminousOrb ---
   const orb = new window.LuminousOrb(orbCanvas, { world, mode });
 
-  orbCanvas.addEventListener('pointerdown', () => {
-    orb.triggerBurst();
-  });
+  orbCanvas.addEventListener('pointerdown', () => { orb.triggerBurst(); });
   orbStage.addEventListener('pointermove', e => {
     const r = orbCanvas.getBoundingClientRect();
     if (!r.width || !r.height) return;
@@ -170,7 +191,7 @@
   });
   orbStage.addEventListener('pointerleave', () => orb.setPointer(0, 0));
 
-  // --- Smart Client-Side Auto Route Preview (mirrors PC Bridge chooseAutoCandidates) ---
+  // --- Smart Client-Side Auto Route Preview ---
   function previewAutoRoute(selection, text, hasSketch, hasAttach, prevModel) {
     const msg = String(text || '');
     const pm = String(prevModel || '').toLowerCase();
@@ -216,7 +237,26 @@
     return `${m.pill} · ${EFFORTS[effKey]?.short || 'Med'}`;
   }
 
-  // --- Safe, Clean Markdown + Math + Tables Renderer ---
+  async function copyTextToClipboard(text, btn, defaultLabel = 'Copy') {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch {}
+      ta.remove();
+    }
+    if (btn) {
+      btn.textContent = 'Copied ✓';
+      setTimeout(() => { btn.textContent = defaultLabel; }, 1400);
+    }
+  }
+
+  // --- Safe, Clean Markdown + Math + Code Cards + Tables Renderer ---
   function escapeHtml(str) {
     return String(str || '')
       .replace(/&/g, '&amp;')
@@ -264,9 +304,16 @@
   function renderMarkdown(md) {
     const src = String(md || '').replace(/\r\n/g, '\n');
     const blocks = [];
-    let withTokens = src.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, _lang, code) => {
+    let withTokens = src.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
       const idx = blocks.length;
-      blocks.push(`<pre><code>${escapeHtml(code.replace(/\n$/, ''))}</code></pre>`);
+      const cleanCode = code.replace(/\n$/, '');
+      const langLabel = (lang || 'code').toUpperCase();
+      blocks.push(
+        `<div class="code-card">` +
+        `<div class="code-card-head"><span>${escapeHtml(langLabel)}</span><button type="button" class="code-copy-btn">Copy</button></div>` +
+        `<pre><code>${escapeHtml(cleanCode)}</code></pre>` +
+        `</div>`
+      );
       return `\u0000BLK${idx}\u0000`;
     });
     withTokens = withTokens.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
@@ -309,7 +356,6 @@
         out.push('<hr>');
         continue;
       }
-      // Markdown table
       if (trimmed.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
         flushPara(); closeList();
         const splitRow = r => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
@@ -360,6 +406,15 @@
     flushPara();
     closeList();
     return out.join('');
+  }
+
+  function wireCodeCopyButtons(rootEl) {
+    for (const btn of rootEl.querySelectorAll('.code-copy-btn')) {
+      btn.addEventListener('click', () => {
+        const codeEl = btn.closest('.code-card')?.querySelector('code');
+        if (codeEl) copyTextToClipboard(codeEl.textContent || '', btn, 'Copy');
+      });
+    }
   }
 
   function syncConnectionIndicator(state, message) {
@@ -467,6 +522,23 @@
     composerPill.classList.remove('is-picker-open');
   }
 
+  function setAthenaPane(pane) {
+    athenaPane = pane === 'canvas' ? 'canvas' : 'chat';
+    document.body.dataset.athenaPane = athenaPane;
+    for (const b of document.querySelectorAll('.athena-pane-btn')) {
+      const active = b.dataset.athenaPane === athenaPane;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    if (athenaPane === 'canvas') {
+      setTimeout(resizeSketch, 40);
+    }
+  }
+
+  for (const b of document.querySelectorAll('.athena-pane-btn')) {
+    b.addEventListener('click', () => setAthenaPane(b.dataset.athenaPane));
+  }
+
   function updateModeIcon() {
     if (mode === 'dark') {
       modeIcon.innerHTML = '<circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" />';
@@ -483,8 +555,11 @@
   function syncTheme(animateStage = false) {
     document.body.dataset.world = world;
     document.body.dataset.mode = mode;
+    document.body.dataset.paper = paperMode;
+    document.body.dataset.athenaPane = athenaPane;
     document.body.dataset.conversing = activeChat && activeChat.messages.length ? 'true' : 'false';
     document.body.dataset.sending = sending ? 'true' : 'false';
+    skPaperBtn.textContent = PAPER_LABELS[paperMode] || 'Dots';
     const wp = (WALLPAPERS[mode] || WALLPAPERS.light)[world] || WALLPAPERS.light.adrian;
     bgLayer.style.backgroundImage = `url("${wp}")`;
     for (const b of document.querySelectorAll('.agent-tab')) {
@@ -505,7 +580,8 @@
       void orbStage.offsetWidth;
       orbStage.style.animation = '';
     }
-    store.save({ world, mode });
+    store.save({ world, mode, paper: paperMode });
+    redrawSketch();
     renderDrawer();
   }
 
@@ -530,11 +606,35 @@
     if (!sending) orb.setActivity(has ? 'typing' : 'idle');
   }
 
+  function syncScrollBottomBtn() {
+    const gap = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight;
+    scrollBottomBtn.hidden = gap < 90;
+  }
+  messagesEl.addEventListener('scroll', syncScrollBottomBtn);
+  scrollBottomBtn.addEventListener('click', () => {
+    messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: 'smooth' });
+  });
+
   function renderMessages() {
     messagesEl.innerHTML = '';
     const msgs = activeChat?.messages || [];
-    for (const m of msgs) {
-      if (m.role === 'user' && m.attachmentName) {
+    const lastIdx = msgs.length - 1;
+
+    msgs.forEach((m, idx) => {
+      if (m.role === 'user' && m.sketchDataUrl) {
+        const thumb = document.createElement('div');
+        thumb.className = 'msg-sketch-thumb';
+        thumb.title = 'Tap to inspect sketch';
+        const img = document.createElement('img');
+        img.src = m.sketchDataUrl;
+        img.alt = 'Apple Pencil sketch';
+        thumb.appendChild(img);
+        thumb.addEventListener('click', () => {
+          lightboxImg.src = m.sketchDataUrl;
+          sketchLightbox.hidden = false;
+        });
+        messagesEl.appendChild(thumb);
+      } else if (m.role === 'user' && m.attachmentName) {
         const pill = document.createElement('div');
         pill.className = 'msg-attach-pill';
         pill.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.8h6.8L18.5 8.5v11.7H7a1.5 1.5 0 0 1-1.5-1.5V5.3A1.5 1.5 0 0 1 7 3.8Z"/><path d="M13.8 3.8v4.7h4.7"/></svg><span>${escapeHtml(m.attachmentName)}</span>`;
@@ -558,12 +658,37 @@
         const body = document.createElement('div');
         body.className = 'md-body';
         body.innerHTML = renderMarkdown(m.text);
+        wireCodeCopyButtons(body);
         card.appendChild(body);
+
+        const acts = document.createElement('div');
+        acts.className = 'msg-actions';
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'msg-act-btn';
+        copyBtn.textContent = 'Copy';
+        copyBtn.addEventListener('click', () => copyTextToClipboard(m.text || '', copyBtn, 'Copy'));
+        acts.appendChild(copyBtn);
+
+        if (idx === lastIdx && !sending && idx >= 1 && msgs[idx - 1]?.role === 'user') {
+          const retryBtn = document.createElement('button');
+          retryBtn.type = 'button';
+          retryBtn.className = 'msg-act-btn';
+          retryBtn.textContent = 'Retry';
+          retryBtn.title = 'Re-run with current model selection';
+          retryBtn.addEventListener('click', () => {
+            const prevUser = msgs[idx - 1];
+            activeChat.messages.splice(idx - 1, 2);
+            sendMessage(prevUser.sketchDataUrl || null, prevUser.text || '');
+          });
+          acts.appendChild(retryBtn);
+        }
+        card.appendChild(acts);
       } else {
         card.textContent = m.text;
       }
       messagesEl.appendChild(card);
-    }
+    });
 
     if (sending) {
       const card = document.createElement('div');
@@ -593,6 +718,7 @@
       messagesEl.appendChild(card);
     }
     messagesEl.scrollTop = messagesEl.scrollHeight;
+    syncScrollBottomBtn();
     syncTheme();
   }
 
@@ -618,22 +744,159 @@
     }
   }
 
+  // --- Live Obsidian Vault Browser & Chats Drawer ---
+  async function loadVaultIndex() {
+    if (!bridgeUrl || !bridgeToken || vaultLoading) return;
+    vaultLoading = true;
+    renderDrawer();
+    try {
+      const r = await fetch(`${bridgeUrl.replace(/\/+$/, '')}/api/vault/list`, {
+        headers: { Authorization: `Bearer ${bridgeToken}` },
+      });
+      if (r.ok) {
+        const d = await r.json();
+        const files = Array.isArray(d.files) ? d.files : [];
+        const pinned = new Set(['Adrian/Now.md', 'Adrian/Start.md', 'Adrian/Memory/Working Agreement.md']);
+        files.sort((a, b) => {
+          const ap = pinned.has(a.path) ? 1 : 0;
+          const bp = pinned.has(b.path) ? 1 : 0;
+          if (ap !== bp) return bp - ap;
+          return (b.mtime || 0) - (a.mtime || 0);
+        });
+        vaultFiles = files;
+      }
+    } catch {}
+    vaultLoading = false;
+    renderDrawer();
+  }
+
+  async function openNotePreview(fileMeta) {
+    if (!bridgeUrl || !bridgeToken) return;
+    noteModalPath.textContent = fileMeta.path;
+    noteModalTitle.textContent = fileMeta.basename || fileMeta.path;
+    noteModalBody.innerHTML = '<p style="opacity:0.7">Loading vault note…</p>';
+    openVaultNote = null;
+    noteModal.hidden = false;
+    try {
+      const r = await fetch(`${bridgeUrl.replace(/\/+$/, '')}/api/vault/read?path=${encodeURIComponent(fileMeta.path)}`, {
+        headers: { Authorization: `Bearer ${bridgeToken}` },
+      });
+      const d = await r.json();
+      if (r.ok && typeof d.content === 'string') {
+        openVaultNote = { path: fileMeta.path, basename: fileMeta.basename || fileMeta.path, content: d.content };
+        noteModalBody.innerHTML = renderMarkdown(d.content);
+        wireCodeCopyButtons(noteModalBody);
+      } else {
+        noteModalBody.innerHTML = `<p>${escapeHtml(d.error || 'Could not read note.')}</p>`;
+      }
+    } catch {
+      noteModalBody.innerHTML = '<p>Could not reach your PC to read this note.</p>';
+    }
+  }
+
+  attachVaultNoteBtn.addEventListener('click', () => {
+    if (!openVaultNote) return;
+    attachment = {
+      name: openVaultNote.path,
+      text: openVaultNote.content.slice(0, 12000),
+    };
+    noteModal.hidden = true;
+    closeDrawer();
+    syncComposer();
+    draftInput.focus();
+  });
+  $('closeNoteModal').addEventListener('click', () => { noteModal.hidden = true; });
+  noteModal.addEventListener('click', e => { if (e.target === noteModal) noteModal.hidden = true; });
+
+  $('closeLightbox').addEventListener('click', () => { sketchLightbox.hidden = true; });
+  sketchLightbox.addEventListener('click', e => { if (e.target === sketchLightbox) sketchLightbox.hidden = true; });
+
   function renderDrawer() {
     drawerBody.innerHTML = '';
+    const q = drawerQuery.trim().toLowerCase();
+
+    for (const t of document.querySelectorAll('.drawer-tab')) {
+      const active = t.dataset.drawerTab === drawerTab;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+    drawerSearchInput.placeholder = drawerTab === 'vault' ? 'Search Obsidian vault…' : 'Filter chats…';
+
+    if (drawerTab === 'vault') {
+      if (!bridgeUrl || !bridgeToken) {
+        const empty = document.createElement('div');
+        empty.style.fontSize = '13px';
+        empty.style.opacity = '0.75';
+        empty.style.padding = '8px 4px';
+        empty.textContent = 'Connect your PC (gear icon in top right) to browse and attach live Obsidian vault notes.';
+        drawerBody.appendChild(empty);
+        return;
+      }
+      if (vaultLoading && !vaultFiles.length) {
+        const loading = document.createElement('div');
+        loading.style.fontSize = '13px';
+        loading.style.opacity = '0.72';
+        loading.style.padding = '8px 4px';
+        loading.textContent = 'Loading vault notes from PC…';
+        drawerBody.appendChild(loading);
+        return;
+      }
+      const filtered = q
+        ? vaultFiles.filter(f => f.path.toLowerCase().includes(q) || (f.basename || '').toLowerCase().includes(q))
+        : vaultFiles;
+      const sec = document.createElement('div');
+      sec.className = 'drawer-section-title';
+      sec.textContent = `Vault notes (${filtered.length})`;
+      drawerBody.appendChild(sec);
+
+      for (const f of filtered.slice(0, 80)) {
+        const row = document.createElement('div');
+        row.className = 'drawer-chat-row';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'drawer-chat-btn';
+
+        const ico = document.createElement('span');
+        ico.className = 'drawer-chat-ico';
+        ico.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.8h6.8L18.5 8.5v11.7H7a1.5 1.5 0 0 1-1.5-1.5V5.3A1.5 1.5 0 0 1 7 3.8Z"/><path d="M13.8 3.8v4.7h4.7"/></svg>';
+        b.appendChild(ico);
+
+        const txtWrap = document.createElement('span');
+        txtWrap.className = 'drawer-chat-text';
+        const tSpan = document.createElement('span');
+        tSpan.className = 'drawer-chat-title';
+        tSpan.textContent = f.basename || f.path;
+        const sub = document.createElement('span');
+        sub.className = 'drawer-note-sub';
+        sub.textContent = f.path;
+        txtWrap.appendChild(tSpan);
+        txtWrap.appendChild(sub);
+        b.appendChild(txtWrap);
+
+        b.addEventListener('click', () => openNotePreview(f));
+        row.appendChild(b);
+        drawerBody.appendChild(row);
+      }
+      return;
+    }
+
+    const filteredChats = q
+      ? chats.filter(c => (c.title || '').toLowerCase().includes(q))
+      : chats;
     const sec = document.createElement('div');
     sec.className = 'drawer-section-title';
-    sec.textContent = `Recent chats (${chats.length})`;
+    sec.textContent = `Recent chats (${filteredChats.length})`;
     drawerBody.appendChild(sec);
-    if (!chats.length) {
+    if (!filteredChats.length) {
       const empty = document.createElement('div');
       empty.style.fontSize = '13px';
       empty.style.opacity = '0.68';
       empty.style.padding = '6px 4px';
-      empty.textContent = 'No chats yet. Start a conversation below.';
+      empty.textContent = q ? 'No matching chats.' : 'No chats yet. Start a conversation below.';
       drawerBody.appendChild(empty);
       return;
     }
-    for (const c of chats) {
+    for (const c of filteredChats) {
       const row = document.createElement('div');
       row.className = 'drawer-chat-row' + (activeChat && activeChat.id === c.id ? ' is-active' : '');
 
@@ -646,15 +909,19 @@
       ico.innerHTML = WORLD_SVGS[primaryWorld] || WORLD_SVGS.adrian;
       b.appendChild(ico);
 
+      const txtWrap = document.createElement('span');
+      txtWrap.className = 'drawer-chat-text';
       const titleSpan = document.createElement('span');
       titleSpan.className = 'drawer-chat-title';
       const agents = Array.isArray(c.agents) && c.agents.length ? c.agents : [primaryWorld];
       renderAgentTitle(titleSpan, c.title || 'Untitled chat', agents);
-      b.appendChild(titleSpan);
+      txtWrap.appendChild(titleSpan);
+      b.appendChild(txtWrap);
 
       b.addEventListener('click', () => {
         activeChat = c;
         if (c.screen && WORLD_NAMES[c.screen]) world = c.screen;
+        if (world === 'athena') setAthenaPane('chat');
         closeDrawer();
         renderMessages();
       });
@@ -679,6 +946,18 @@
       drawerBody.appendChild(row);
     }
   }
+
+  for (const tabBtn of document.querySelectorAll('.drawer-tab')) {
+    tabBtn.addEventListener('click', () => {
+      drawerTab = tabBtn.dataset.drawerTab === 'vault' ? 'vault' : 'chats';
+      if (drawerTab === 'vault' && !vaultFiles.length) loadVaultIndex();
+      renderDrawer();
+    });
+  }
+  drawerSearchInput.addEventListener('input', () => {
+    drawerQuery = drawerSearchInput.value;
+    renderDrawer();
+  });
 
   async function pullSharedChats() {
     if (!bridgeUrl || !bridgeToken) return;
@@ -717,6 +996,7 @@
 
   function openDrawer() {
     closeModelPopover();
+    if (drawerTab === 'vault' && !vaultFiles.length) loadVaultIndex();
     chatsDrawer.classList.add('is-open');
     chatsDrawer.setAttribute('aria-hidden', 'false');
     drawerBackdrop.hidden = false;
@@ -783,9 +1063,12 @@
     const raw = (presetText !== null ? presetText : draftInput.value).trim();
     if (!raw && !attachment && !sketchDataUrl) return;
     closeModelPopover();
+    if (world === 'athena' && athenaPane === 'canvas') {
+      setAthenaPane('chat');
+    }
     orb.triggerBurst();
 
-    const text = raw || (sketchDataUrl ? 'Review my Apple Pencil sketch.' : `Attached ${attachment.name}. Review and update my plan.`);
+    const text = raw || (sketchDataUrl ? 'Review my Apple Pencil sketch step-by-step.' : `Attached ${attachment.name}. Review and update my plan.`);
 
     if (!activeChat) {
       activeChat = {
@@ -817,6 +1100,7 @@
       text,
       agent: world,
       attachmentName: curAttach?.name || (sketchDataUrl ? 'Athena_Sketch.png' : ''),
+      sketchDataUrl: sketchDataUrl || '',
     });
     activeChat.updated = Date.now();
     draftInput.value = '';
@@ -846,7 +1130,7 @@
             model: curModel,
             effort: isAuto ? 'auto' : curEffort,
             message: text,
-            history: activeChat.messages.slice(-10),
+            history: activeChat.messages.slice(-10).map(({ role, text: mText, model }) => ({ role, text: mText, model })),
             attachmentName: curAttach?.name || '',
             attachmentText: curAttach?.text || '',
             sketchDataUrl: sketchDataUrl || '',
@@ -862,9 +1146,7 @@
           syncConnectionIndicator('connected', 'Connected to your PC.');
         }
       } catch (err) {
-        if (err && err.name === 'AbortError') {
-          return;
-        }
+        if (err && err.name === 'AbortError') return;
         bridgeConnected = false;
         syncConnectionIndicator('preview', 'Could not reach your PC. Check Wi-Fi / Tailscale.');
         replyText = `**Could not reach your PC** (\`${bridgeUrl}\`).\n\n- Make sure your PC and device are on the same **Wi-Fi** (or **Tailscale**)\n- Confirm the **Adrian Bridge** is running on port \`47821\``;
@@ -884,6 +1166,16 @@
       autoRouted: isAuto,
     });
     activeChat.updated = Date.now();
+    // Keep stored localStorage slim by trimming older inline base64 sketches beyond the 12 most recent
+    let sketchKept = 0;
+    for (const c of chats) {
+      for (let i = (c.messages?.length || 0) - 1; i >= 0; i--) {
+        if (c.messages[i].sketchDataUrl) {
+          sketchKept++;
+          if (sketchKept > 12) delete c.messages[i].sketchDataUrl;
+        }
+      }
+    }
     store.save({ chats: chats.slice(0, 100) });
     pushSharedChats();
     sending = false;
@@ -892,67 +1184,204 @@
     renderMessages();
   }
 
-  // --- iPad Apple Pencil Infinite Canvas (Athena) ---
+  // --- Athena Apple Pencil Infinite Canvas (Smooth Curves, Colors, Redo, Pinch Zoom & Pan) ---
   const skCanvas = $('sketchCanvas');
   const skCtx = skCanvas.getContext('2d');
   let skTool = 'pen';
+  let skColorChoice = 'auto'; // 'auto' | hex
   let strokes = [];
+  let redoStack = [];
   let curStroke = null;
+  let cam = { x: 0, y: 0, zoom: 1 };
+  const activeTouches = new Map();
+  let pinchRef = null;
+
+  function syncSketchBadges() {
+    skRedoBtn.disabled = redoStack.length === 0;
+    sketchCountBadge.hidden = strokes.length === 0;
+    sketchCountBadge.textContent = String(strokes.length);
+    const pct = Math.round(cam.zoom * 100);
+    skZoomMeta.textContent = `${pct}%`;
+    skResetViewBtn.hidden = pct === 100 && Math.abs(cam.x) < 2 && Math.abs(cam.y) < 2;
+  }
+
+  function screenToWorldPt(sx, sy) {
+    return [(sx - cam.x) / cam.zoom, (sy - cam.y) / cam.zoom];
+  }
+
+  function resolveStrokeColor(st) {
+    if (st.colorChoice === 'auto' || !st.colorChoice) {
+      return mode === 'light' ? '#18142c' : '#f8fafc';
+    }
+    return st.colorChoice;
+  }
 
   function resizeSketch() {
     const r = skCanvas.getBoundingClientRect();
     if (!r.width || !r.height) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (skCanvas.width !== Math.round(r.width * dpr) || skCanvas.height !== Math.round(r.height * dpr)) {
-      skCanvas.width = Math.round(r.width * dpr);
-      skCanvas.height = Math.round(r.height * dpr);
-      redrawSketch();
+    const tw = Math.round(r.width * dpr);
+    const th = Math.round(r.height * dpr);
+    if (skCanvas.width !== tw || skCanvas.height !== th) {
+      skCanvas.width = tw;
+      skCanvas.height = th;
     }
+    redrawSketch();
   }
-  function redrawSketch() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    skCtx.save();
-    skCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    skCtx.clearRect(0, 0, skCanvas.width / dpr, skCanvas.height / dpr);
-    skCtx.lineCap = 'round';
-    skCtx.lineJoin = 'round';
+
+  function drawStrokeList(ctx, widthCss, heightCss, dpr, withBg = false) {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (withBg) {
+      ctx.fillStyle = mode === 'light' ? '#fafaff' : '#0f101a';
+      ctx.fillRect(0, 0, widthCss, heightCss);
+    } else {
+      ctx.clearRect(0, 0, widthCss, heightCss);
+    }
+    ctx.translate(cam.x, cam.y);
+    ctx.scale(cam.zoom, cam.zoom);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
     for (const st of strokes) {
-      if (st.pts.length < 2) continue;
-      skCtx.strokeStyle = st.color;
-      skCtx.lineWidth = st.width;
-      skCtx.globalAlpha = st.alpha ?? 1;
-      skCtx.globalCompositeOperation = st.erase ? 'destination-out' : 'source-over';
-      skCtx.beginPath();
-      skCtx.moveTo(st.pts[0][0], st.pts[0][1]);
-      for (let i = 1; i < st.pts.length; i++) skCtx.lineTo(st.pts[i][0], st.pts[i][1]);
-      skCtx.stroke();
+      const pts = st.pts;
+      if (!pts || !pts.length) continue;
+      ctx.strokeStyle = resolveStrokeColor(st);
+      ctx.lineWidth = st.width;
+      ctx.globalAlpha = st.alpha ?? 1;
+      ctx.globalCompositeOperation = st.erase && !withBg ? 'destination-out' : 'source-over';
+      if (st.erase && withBg) {
+        ctx.strokeStyle = mode === 'light' ? '#fafaff' : '#0f101a';
+      }
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      if (pts.length === 1) {
+        ctx.lineTo(pts[0][0] + 0.1, pts[0][1] + 0.1);
+      } else if (pts.length === 2) {
+        ctx.lineTo(pts[1][0], pts[1][1]);
+      } else {
+        for (let i = 1; i < pts.length - 1; i++) {
+          const mx = (pts[i][0] + pts[i + 1][0]) * 0.5;
+          const my = (pts[i][1] + pts[i + 1][1]) * 0.5;
+          ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+        }
+        const last = pts[pts.length - 1];
+        ctx.lineTo(last[0], last[1]);
+      }
+      ctx.stroke();
     }
-    skCtx.restore();
+    ctx.restore();
   }
+
+  function redrawSketch() {
+    if (!skCanvas.width || !skCanvas.height) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    drawStrokeList(skCtx, skCanvas.width / dpr, skCanvas.height / dpr, dpr, false);
+    syncSketchBadges();
+  }
+
+  function exportSketchDataUrl() {
+    resizeSketch();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const off = document.createElement('canvas');
+    off.width = skCanvas.width || 1200;
+    off.height = skCanvas.height || 800;
+    const octx = off.getContext('2d');
+    drawStrokeList(octx, off.width / dpr, off.height / dpr, dpr, true);
+    return off.toDataURL('image/png');
+  }
+
   skCanvas.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'touch' && strokes.some(s => s.isPen)) return;
     resizeSketch();
     const r = skCanvas.getBoundingClientRect();
+    const sx = e.clientX - r.left;
+    const sy = e.clientY - r.top;
+
+    if (e.pointerType === 'touch') {
+      activeTouches.set(e.pointerId, { x: sx, y: sy });
+      if (activeTouches.size === 2) {
+        curStroke = null;
+        const [a, b] = [...activeTouches.values()];
+        pinchRef = {
+          dist: Math.hypot(b.x - a.x, b.y - a.y) || 1,
+          midX: (a.x + b.x) * 0.5,
+          midY: (a.y + b.y) * 0.5,
+          camX: cam.x,
+          camY: cam.y,
+          zoom: cam.zoom,
+        };
+        return;
+      }
+      if (strokes.some(s => s.isPen)) return; // Palm rejection when Apple Pencil is active
+    }
+
     const erase = skTool === 'eraser';
     const isHighlight = skTool === 'accent';
-    const color = isHighlight ? '#a78bfa' : (mode === 'light' ? '#18142c' : '#f8fafc');
+    const chosenColor = isHighlight && skColorChoice === 'auto' ? '#8b5cf6' : skColorChoice;
     curStroke = {
-      color,
-      alpha: isHighlight ? 0.45 : 1,
-      width: erase ? 22 : (isHighlight ? 14 : (e.pointerType === 'pen' ? Math.max(1.8, (e.pressure || 0.5) * 4.2) : 2.6)),
+      colorChoice: chosenColor,
+      alpha: isHighlight ? 0.38 : 1,
+      width: erase ? 22 : (isHighlight ? 15 : (e.pointerType === 'pen' ? Math.max(1.8, (e.pressure || 0.5) * 4.4) : 2.6)),
       erase,
       isPen: e.pointerType === 'pen',
-      pts: [[e.clientX - r.left, e.clientY - r.top]],
+      pts: [screenToWorldPt(sx, sy)],
     };
     strokes.push(curStroke);
-  });
-  skCanvas.addEventListener('pointermove', e => {
-    if (!curStroke) return;
-    const r = skCanvas.getBoundingClientRect();
-    curStroke.pts.push([e.clientX - r.left, e.clientY - r.top]);
+    redoStack = [];
     redrawSketch();
   });
-  window.addEventListener('pointerup', () => { curStroke = null; });
+
+  skCanvas.addEventListener('pointermove', e => {
+    const r = skCanvas.getBoundingClientRect();
+    const sx = e.clientX - r.left;
+    const sy = e.clientY - r.top;
+
+    if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
+      activeTouches.set(e.pointerId, { x: sx, y: sy });
+      if (activeTouches.size === 2 && pinchRef) {
+        const [a, b] = [...activeTouches.values()];
+        const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const midX = (a.x + b.x) * 0.5;
+        const midY = (a.y + b.y) * 0.5;
+        const nextZoom = Math.max(0.5, Math.min(3.2, pinchRef.zoom * (dist / pinchRef.dist)));
+        const wx = (pinchRef.midX - pinchRef.camX) / pinchRef.zoom;
+        const wy = (pinchRef.midY - pinchRef.camY) / pinchRef.zoom;
+        cam.zoom = nextZoom;
+        cam.x = midX - wx * nextZoom;
+        cam.y = midY - wy * nextZoom;
+        redrawSketch();
+        return;
+      }
+    }
+
+    if (!curStroke) return;
+    curStroke.pts.push(screenToWorldPt(sx, sy));
+    redrawSketch();
+  });
+
+  function endPointer(e) {
+    activeTouches.delete(e.pointerId);
+    if (activeTouches.size < 2) pinchRef = null;
+    curStroke = null;
+  }
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
+
+  skCanvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const r = skCanvas.getBoundingClientRect();
+    const sx = e.clientX - r.left;
+    const sy = e.clientY - r.top;
+    const factor = e.deltaY < 0 ? 1.1 : 0.91;
+    const nextZoom = Math.max(0.5, Math.min(3.2, cam.zoom * factor));
+    const wx = (sx - cam.x) / cam.zoom;
+    const wy = (sy - cam.y) / cam.zoom;
+    cam.zoom = nextZoom;
+    cam.x = sx - wx * nextZoom;
+    cam.y = sy - wy * nextZoom;
+    redrawSketch();
+  }, { passive: false });
+
   window.addEventListener('resize', resizeSketch);
 
   for (const b of document.querySelectorAll('.sk-btn[data-tool]')) {
@@ -961,11 +1390,42 @@
       for (const x of document.querySelectorAll('.sk-btn[data-tool]')) x.classList.toggle('is-active', x === b);
     });
   }
-  $('skUndo').addEventListener('click', () => { strokes.pop(); redrawSketch(); });
-  $('skClear').addEventListener('click', () => { strokes = []; redrawSketch(); });
+  for (const sw of document.querySelectorAll('.sk-swatch')) {
+    sw.addEventListener('click', () => {
+      skColorChoice = sw.dataset.color || 'auto';
+      for (const x of document.querySelectorAll('.sk-swatch')) x.classList.toggle('is-active', x === sw);
+      if (skTool === 'eraser') {
+        skTool = 'pen';
+        for (const x of document.querySelectorAll('.sk-btn[data-tool]')) x.classList.toggle('is-active', x.dataset.tool === 'pen');
+      }
+    });
+  }
+  skPaperBtn.addEventListener('click', () => {
+    const nextIdx = (PAPER_MODES.indexOf(paperMode) + 1) % PAPER_MODES.length;
+    paperMode = PAPER_MODES[nextIdx];
+    syncTheme();
+  });
+  skResetViewBtn.addEventListener('click', () => {
+    cam = { x: 0, y: 0, zoom: 1 };
+    redrawSketch();
+  });
+  $('skUndo').addEventListener('click', () => {
+    const popped = strokes.pop();
+    if (popped) redoStack.push(popped);
+    redrawSketch();
+  });
+  skRedoBtn.addEventListener('click', () => {
+    const restored = redoStack.pop();
+    if (restored) strokes.push(restored);
+    redrawSketch();
+  });
+  $('skClear').addEventListener('click', () => {
+    strokes = [];
+    redoStack = [];
+    redrawSketch();
+  });
   $('skSend').addEventListener('click', () => {
-    resizeSketch();
-    sendMessage(skCanvas.toDataURL('image/png'));
+    sendMessage(exportSketchDataUrl());
   });
 
   // Athena starter prompt buttons
@@ -1011,11 +1471,11 @@
   drawerBackdrop.addEventListener('click', closeDrawer);
   $('newChatBtn').addEventListener('click', () => {
     activeChat = null;
+    drawerTab = 'chats';
     closeDrawer();
     renderMessages();
   });
 
-  // Model Studio Picker events
   modelBtn.addEventListener('click', e => {
     e.stopPropagation();
     if (modelPopover.hidden) openModelPopover();
@@ -1030,6 +1490,8 @@
     if (e.key === 'Escape') {
       closeModelPopover();
       if (!settingsModal.hidden) settingsModal.hidden = true;
+      if (!noteModal.hidden) noteModal.hidden = true;
+      if (!sketchLightbox.hidden) sketchLightbox.hidden = true;
       if (chatsDrawer.classList.contains('is-open')) closeDrawer();
     }
   });
@@ -1066,14 +1528,12 @@
     else sendMessage();
   });
 
-  // Secret Key Show/Hide Eye Toggle
   toggleTokenVis.addEventListener('click', () => {
     const hiddenNow = bridgeTokenInput.type === 'password';
     bridgeTokenInput.type = hiddenNow ? 'text' : 'password';
     toggleTokenVis.setAttribute('aria-label', hiddenNow ? 'Hide Secret Key' : 'Show Secret Key');
   });
 
-  // Settings Modal
   $('settingsBtn').addEventListener('click', () => {
     closeModelPopover();
     bridgeUrlInput.value = bridgeUrl;
@@ -1114,6 +1574,7 @@
         store.save({ bridgeUrl, bridgeToken, bridgeConnected: true });
         syncConnectionIndicator('connected', 'Connected to your PC!');
         pullSharedChats();
+        loadVaultIndex();
       } else {
         bridgeConnected = false;
         store.save({ bridgeConnected: false });
@@ -1126,14 +1587,21 @@
     }
   });
 
-  // Expose tiny verification hook for automated visual QA without affecting runtime
+  // Verification hook for automated visual QA
   window.__adrianTest = {
     setState(opts = {}) {
       if (opts.world && WORLD_NAMES[opts.world]) world = opts.world;
       if (opts.mode) mode = opts.mode;
+      if (opts.paper && PAPER_MODES.includes(opts.paper)) paperMode = opts.paper;
+      if (opts.athenaPane) setAthenaPane(opts.athenaPane);
+      if (opts.drawerTab) drawerTab = opts.drawerTab;
+      if (opts.vaultFiles) vaultFiles = opts.vaultFiles;
       if (opts.effort && EFFORTS[opts.effort]) selectedEffort = opts.effort;
       if (opts.model && MODELS[migrateModelId(opts.model)]) {
         selectedModel = migrateModelId(opts.model);
+      }
+      if (opts.strokes) {
+        strokes = opts.strokes;
       }
       renderModelStudio();
       if (opts.chat !== undefined) activeChat = opts.chat;
@@ -1149,6 +1617,16 @@
         settingsModal.hidden = false;
       } else {
         settingsModal.hidden = true;
+      }
+      if (opts.openNote) {
+        openVaultNote = opts.openNote;
+        noteModalPath.textContent = opts.openNote.path;
+        noteModalTitle.textContent = opts.openNote.basename || opts.openNote.path;
+        noteModalBody.innerHTML = renderMarkdown(opts.openNote.content || '');
+        wireCodeCopyButtons(noteModalBody);
+        noteModal.hidden = false;
+      } else {
+        noteModal.hidden = true;
       }
       if (world === 'athena') setTimeout(resizeSketch, 30);
     },

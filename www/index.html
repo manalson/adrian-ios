@@ -11,14 +11,14 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./app.css" />
 </head>
-<body data-world="adrian" data-mode="light" data-conversing="false" data-sending="false">
+<body data-world="adrian" data-mode="light" data-conversing="false" data-sending="false" data-athena-pane="chat" data-paper="dots">
   <!-- Living Wallpaper Layer -->
   <div id="bgLayer" class="bg-layer" aria-hidden="true"></div>
   <div class="bg-scrim" aria-hidden="true"></div>
 
   <!-- Main Viewport -->
   <div class="app-shell">
-    <!-- Pure Translucent Topbar (Zero blur band, zero boxy pills) -->
+    <!-- Pure Translucent Topbar -->
     <header class="topbar">
       <button id="brandBtn" class="brand-btn" type="button" aria-label="Return home">
         <svg class="brand-crescent" viewBox="0 0 32 32" width="22" height="22" fill="none" aria-hidden="true">
@@ -35,7 +35,7 @@
         <span class="brand-wordmark">ADRIAN</span>
       </button>
 
-      <!-- Borderless Translucent Agent Switcher (visible in chat / specialist worlds) -->
+      <!-- Borderless Translucent Agent Switcher -->
       <nav id="topbarRail" class="topbar-rail" aria-label="Worlds">
         <button type="button" class="agent-tab" data-world="adrian">
           <svg class="world-ico" viewBox="0 0 32 32" width="15" height="15" fill="none" aria-hidden="true">
@@ -84,7 +84,7 @@
             <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
           </svg>
         </button>
-        <button id="chatsBtn" class="icon-btn" type="button" title="Chats &amp; Projects" aria-label="Open Chats">
+        <button id="chatsBtn" class="icon-btn" type="button" title="Chats &amp; Obsidian Vault" aria-label="Open Chats and Vault">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8Z" />
           </svg>
@@ -99,9 +99,30 @@
       </div>
     </header>
 
+    <!-- Athena Compact Portrait / Split-View Mode Switcher (visible on < 820px in Athena) -->
+    <div id="athenaCompactBar" class="athena-compact-bar">
+      <div class="athena-pane-seg" role="tablist" aria-label="Athena workspace view">
+        <button type="button" class="athena-pane-btn is-active" data-athena-pane="chat" role="tab" aria-selected="true">
+          <svg viewBox="0 0 32 30" width="13" height="12" fill="none" aria-hidden="true">
+            <path d="M9.2 12.2C9.2 7.8 12.1 5.2 16 5.2s6.8 2.6 6.8 7c0 5.4-2.8 10.6-6.8 12.8-4-2.2-6.8-7.4-6.8-12.8Z" stroke="currentColor" stroke-width="2" />
+            <circle cx="13.1" cy="11.4" r="1.8" fill="currentColor" />
+            <circle cx="18.9" cy="11.4" r="1.8" fill="currentColor" />
+          </svg>
+          <span>Study Tutor</span>
+        </button>
+        <button type="button" class="athena-pane-btn" data-athena-pane="canvas" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16.5 4.5l3 3L8 19l-4 1 1-4L16.5 4.5Z" />
+          </svg>
+          <span>Sketch Pad</span>
+          <span id="sketchCountBadge" class="sketch-count-badge" hidden>0</span>
+        </button>
+      </div>
+    </div>
+
     <!-- Main Workspace: Split automatically on iPad Landscape in Athena -->
     <main class="workspace" id="workspace">
-      <!-- Left / Primary Column: Orb Stage OR Athena Study Studio Card + Chat Stream + Composer -->
+      <!-- Left / Primary Column -->
       <section class="chat-column" id="chatColumn">
         <!-- Athena Study Studio Header (shown in iPad Landscape Split-View) -->
         <div class="athena-card-head" id="athenaCardHead">
@@ -127,11 +148,11 @@
           </button>
         </div>
 
-        <!-- Calm Structured Starter inside Athena iPad Split-View when no messages yet -->
+        <!-- Calm Structured Starter inside Athena when no messages yet -->
         <div class="athena-empty" id="athenaEmpty">
           <div class="athena-empty-eyebrow">Guided Reasoning</div>
-          <h2 class="athena-empty-title">Sketch on the right, reason together on the left.</h2>
-          <p class="athena-empty-sub">Athena walks through one step at a time from first principles — use Apple Pencil for equations, diagrams, or derivations.</p>
+          <h2 class="athena-empty-title">Sketch equations or reason step-by-step.</h2>
+          <p class="athena-empty-sub">Athena teaches one reasoning step at a time from first principles — use Apple Pencil for derivations, free-body diagrams, or proofs.</p>
           <div class="athena-prompts">
             <button type="button" class="athena-prompt-btn" data-prompt="Walk me through a derivation step-by-step from first principles.">
               <span class="prompt-dot"></span>
@@ -148,7 +169,7 @@
           </div>
         </div>
 
-        <!-- Hero 3D LuminousOrb Stage (shown when idle outside Athena split-view) -->
+        <!-- Hero 3D LuminousOrb Stage -->
         <div class="orb-stage" id="orbStage">
           <canvas id="orbCanvas" class="orb-canvas" aria-label="Adrian interactive glass orb"></canvas>
           <div class="stage-rail" id="stageRail">
@@ -189,7 +210,14 @@
         </div>
 
         <!-- Active Chat Messages -->
-        <div class="messages" id="messages" aria-live="polite"></div>
+        <div class="messages-wrap">
+          <div class="messages" id="messages" aria-live="polite"></div>
+          <button id="scrollBottomBtn" class="scroll-bottom-btn" type="button" hidden aria-label="Scroll to latest message">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14M6 13l6 6 6-6" />
+            </svg>
+          </button>
+        </div>
 
         <!-- Attachment Chip -->
         <div class="attach-chip-row" id="attachChipRow" hidden>
@@ -203,9 +231,9 @@
           </span>
         </div>
 
-        <!-- Composer (pure translucent when idle; frosted Liquid Glass pill when typing/chatting) -->
+        <!-- Composer -->
         <div class="composer-wrap">
-          <!-- Liquid Glass Model & Effort Studio Popover (Matches Adrian Desktop) -->
+          <!-- Liquid Glass Model & Effort Studio Popover -->
           <div id="modelPopover" class="model-popover" role="dialog" aria-label="Choose AI model and reasoning effort" hidden>
             <div id="modelGroups" class="model-groups"></div>
             <div id="modelCue" class="model-cue">Smart routing across OpenAI &amp; Gemini</div>
@@ -249,22 +277,27 @@
         </div>
       </section>
 
-      <!-- Right Column (iPad Athena Split-View Apple Pencil Infinite Canvas) -->
+      <!-- Right / Fullscreen Column: Athena Apple Pencil Studio -->
       <section class="pencil-pane" id="pencilPane" aria-label="Athena Apple Pencil Canvas">
+        <div class="pencil-top-meta">
+          <button type="button" id="skPaperBtn" class="pencil-chip-btn" title="Switch paper grid style">Dots</button>
+          <span id="skZoomMeta" class="pencil-zoom-meta">100%</span>
+          <button type="button" id="skResetViewBtn" class="pencil-chip-btn" hidden title="Reset canvas zoom">Reset view</button>
+        </div>
         <canvas id="sketchCanvas" class="sketch-canvas"></canvas>
         <div class="sketch-toolbar">
           <button type="button" class="sk-btn is-active" data-tool="pen" title="Apple Pencil Pen">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M16.5 4.5l3 3L8 19l-4 1 1-4L16.5 4.5Z" />
             </svg>
-            <span>Pen</span>
+            <span class="sk-lbl">Pen</span>
           </button>
-          <button type="button" class="sk-btn" data-tool="accent" title="Violet Highlight">
+          <button type="button" class="sk-btn" data-tool="accent" title="Highlighter">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="m9 11-6 6v3h9l3-3" />
               <path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4" />
             </svg>
-            <span>Violet</span>
+            <span class="sk-lbl">Highlight</span>
           </button>
           <button type="button" class="sk-btn" data-tool="eraser" title="Eraser">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -272,21 +305,32 @@
               <path d="M22 21H7" />
               <path d="m5 11 9 9" />
             </svg>
-            <span>Erase</span>
+            <span class="sk-lbl">Erase</span>
           </button>
           <span class="sk-sep" aria-hidden="true"></span>
-          <button type="button" class="sk-btn" id="skUndo" title="Undo">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <div class="sk-swatches" role="radiogroup" aria-label="Ink color">
+            <button type="button" class="sk-swatch is-active" data-color="auto" title="Adaptive Ink" aria-label="Adaptive Ink"></button>
+            <button type="button" class="sk-swatch" data-color="#8b5cf6" style="--sw:#8b5cf6" title="Violet" aria-label="Violet"></button>
+            <button type="button" class="sk-swatch" data-color="#0ea5e9" style="--sw:#0ea5e9" title="Sapphire" aria-label="Sapphire"></button>
+            <button type="button" class="sk-swatch" data-color="#10b981" style="--sw:#10b981" title="Emerald" aria-label="Emerald"></button>
+          </div>
+          <span class="sk-sep" aria-hidden="true"></span>
+          <button type="button" class="sk-btn is-icon-only" id="skUndo" title="Undo" aria-label="Undo">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M9 14L4 9l5-5" />
               <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
             </svg>
-            <span>Undo</span>
           </button>
-          <button type="button" class="sk-btn" id="skClear" title="Clear canvas">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <button type="button" class="sk-btn is-icon-only" id="skRedo" title="Redo" aria-label="Redo" disabled>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 14l5-5-5-5" />
+              <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+            </svg>
+          </button>
+          <button type="button" class="sk-btn is-icon-only" id="skClear" title="Clear canvas" aria-label="Clear canvas">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4.5 7h15M9.5 4.5h5M7 7l.9 12.2a1.6 1.6 0 0 0 1.6 1.5h5a1.6 1.6 0 0 0 1.6-1.5L17 7" />
             </svg>
-            <span>Clear</span>
           </button>
           <button type="button" class="sk-btn is-live" id="skSend" title="Send canvas to Athena">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -299,12 +343,22 @@
     </main>
   </div>
 
-  <!-- Slide-Over Chats & Projects Drawer -->
+  <!-- Slide-Over Chats & Live Obsidian Vault Drawer -->
   <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
   <aside id="chatsDrawer" class="chats-drawer" aria-hidden="true">
     <div class="drawer-head">
-      <h2>Chats</h2>
-      <button id="newChatBtn" class="new-chat-btn" type="button">+ New chat</button>
+      <div class="drawer-tabs" role="tablist" aria-label="Sidebar mode">
+        <button type="button" class="drawer-tab is-active" data-drawer-tab="chats" role="tab" aria-selected="true">Chats</button>
+        <button type="button" class="drawer-tab" data-drawer-tab="vault" role="tab" aria-selected="false">Vault</button>
+      </div>
+      <button id="newChatBtn" class="new-chat-btn" type="button">+ New</button>
+    </div>
+    <div class="drawer-search-wrap">
+      <svg class="drawer-search-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+      <input id="drawerSearchInput" class="drawer-search-input" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Filter chats…" />
     </div>
     <div id="drawerBody" class="drawer-body"></div>
     <div class="drawer-foot">
@@ -315,6 +369,39 @@
       </div>
     </div>
   </aside>
+
+  <!-- Live Vault Note Reader Sheet -->
+  <div id="noteModal" class="modal-backdrop" hidden>
+    <div class="modal-card is-note-sheet" role="dialog" aria-modal="true" aria-labelledby="noteModalTitle">
+      <div class="modal-head">
+        <div class="note-head-meta">
+          <span id="noteModalPath" class="note-modal-path">Adrian/Now.md</span>
+          <h3 id="noteModalTitle">Now</h3>
+        </div>
+        <div class="note-head-actions">
+          <button id="attachVaultNoteBtn" type="button" class="btn-primary is-compact">Attach to Chat</button>
+          <button id="closeNoteModal" type="button" class="modal-close-btn" aria-label="Close note">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div id="noteModalBody" class="note-modal-body md-body"></div>
+    </div>
+  </div>
+
+  <!-- Sketch Lightbox Modal -->
+  <div id="sketchLightbox" class="modal-backdrop" hidden>
+    <div class="sketch-lightbox-card" role="dialog" aria-modal="true" aria-label="Sketch preview">
+      <button id="closeLightbox" type="button" class="modal-close-btn lightbox-close" aria-label="Close preview">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+        </svg>
+      </button>
+      <img id="lightboxImg" class="lightbox-img" alt="Apple Pencil sketch" />
+    </div>
+  </div>
 
   <!-- Friendly PC Connection Settings Modal -->
   <div id="settingsModal" class="modal-backdrop" hidden>
