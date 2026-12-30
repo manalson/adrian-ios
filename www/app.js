@@ -16,12 +16,62 @@
     },
   };
 
-  const MODELS = {
-    auto:   { label: 'Auto' },
-    gpt:    { label: 'GPT / Sol' },
-    gemini: { label: 'Gemini' },
-    claude: { label: 'Claude' },
+  // Full Desktop-matched Model & Smart Auto Routing Catalog
+  const MODEL_GROUPS = [
+    {
+      group: 'Auto',
+      items: [
+        { id: 'auto', label: 'All', pill: 'Auto', tip: 'Smart routing across OpenAI & Gemini per task & world', auto: true },
+        { id: 'auto-openai', label: 'OpenAI', pill: 'OpenAI Auto', tip: 'Automatically chooses Astra 6.3, Sol 6.2, Terra 6.1, or Luna 6 + effort', auto: true },
+        { id: 'auto-gemini', label: 'Gemini', pill: 'Gemini Auto', tip: 'Automatically chooses Carbon, Neon, Helium, or Hydrogen + effort', auto: true },
+      ],
+    },
+    {
+      group: 'Gemini',
+      items: [
+        { id: 'gemini-neon', label: 'Neon', pill: 'Neon', tip: 'Gemini Neon · Fast multimodal flagship', efforts: ['low', 'medium', 'high', 'xhigh'] },
+        { id: 'gemini-carbon', label: 'Carbon', pill: 'Carbon', tip: 'Gemini Carbon · Deep architecture & reasoning', efforts: ['low', 'medium', 'high'] },
+        { id: 'gemini-helium', label: 'Helium', pill: 'Helium', tip: 'Gemini Helium · Balanced daily work', efforts: ['low', 'medium', 'high', 'xhigh'] },
+        { id: 'gemini-hydrogen', label: 'Hydrogen', pill: 'Hydrogen', tip: 'Gemini Hydrogen · Quick lightweight turns', efforts: ['low', 'medium', 'high', 'xhigh'] },
+      ],
+    },
+    {
+      group: 'OpenAI',
+      items: [
+        { id: 'gpt-6.3-astra', label: 'Astra 6.3', pill: 'Astra 6.3', tip: 'OpenAI Astra 6.3 · Frontier engineering & proofs', efforts: ['low', 'medium', 'high', 'xhigh'] },
+        { id: 'codex', label: 'Sol 6.2', pill: 'Sol 6.2', tip: 'OpenAI Sol 6.2 · Balanced reasoning & code', efforts: ['low', 'medium', 'high', 'xhigh'] },
+        { id: 'gpt-6.1-terra', label: 'Terra 6.1', pill: 'Terra 6.1', tip: 'OpenAI Terra 6.1 · Visual & analytical critique', efforts: ['low', 'medium', 'high', 'xhigh'] },
+        { id: 'gpt-6-luna', label: 'Luna 6', pill: 'Luna 6', tip: 'OpenAI Luna 6 · Fast everyday responses', efforts: ['low', 'medium', 'high'] },
+      ],
+    },
+    {
+      group: 'Claude',
+      items: [
+        { id: 'claude-opus', label: 'Opus', pill: 'Opus', tip: 'Claude Opus · Maximum depth & prose', efforts: ['low', 'medium', 'high'] },
+        { id: 'claude', label: 'Sonnet', pill: 'Sonnet', tip: 'Claude Sonnet · Fast balanced coding & writing', efforts: ['low', 'medium', 'high'] },
+      ],
+    },
+  ];
+
+  const MODELS = {};
+  for (const g of MODEL_GROUPS) {
+    for (const item of g.items) MODELS[item.id] = item;
+  }
+
+  const EFFORTS = {
+    low:    { short: 'Low',   hint: 'Fastest concise response' },
+    medium: { short: 'Med',   hint: 'Balanced speed & thoroughness' },
+    high:   { short: 'High',  hint: 'Deep multi-step reasoning' },
+    xhigh:  { short: 'XHigh', hint: 'Extended careful analysis' },
   };
+
+  function migrateModelId(raw) {
+    const s = String(raw || 'auto').trim().toLowerCase();
+    if (MODELS[s]) return s;
+    if (s === 'gpt' || s === 'sol') return 'codex';
+    if (s === 'gemini') return 'gemini-helium';
+    return 'auto';
+  }
 
   const WORLD_NAMES = { adrian: 'Adrian', atlas: 'Atlas', hermes: 'Hermes', athena: 'Athena' };
   const WORLD_SVGS = {
@@ -46,16 +96,32 @@
   };
 
   const saved = store.load();
-  let world = saved.world || 'adrian';
-  let mode = saved.mode || 'light';
-  let selectedModel = MODELS[saved.model] ? saved.model : 'auto';
+  let world = WORLD_NAMES[saved.world] ? saved.world : 'adrian';
+  let mode = saved.mode === 'dark' ? 'dark' : 'light';
+  let selectedModel = migrateModelId(saved.model);
+  let selectedEffort = EFFORTS[saved.effort] ? saved.effort : 'medium';
   let bridgeUrl = saved.bridgeUrl || '';
   let bridgeToken = saved.bridgeToken || '';
+
+  // Auto-detect PC bridge URL & optional ?token= when opened directly from the PC server in Safari
+  try {
+    const loc = window.location;
+    if (/^https?:$/i.test(loc.protocol) && loc.host && !bridgeUrl) {
+      bridgeUrl = `${loc.protocol}//${loc.host}`;
+    }
+    const qTok = new URLSearchParams(loc.search || '').get('token');
+    if (qTok && qTok.trim().length >= 8) {
+      bridgeToken = qTok.trim();
+    }
+  } catch {}
+
   let bridgeConnected = Boolean(saved.bridgeConnected && bridgeUrl && bridgeToken);
   let chats = Array.isArray(saved.chats) ? saved.chats : [];
   let activeChat = null;
   let attachment = null;
   let sending = false;
+  let activeAbort = null;
+  let activeRouteLabel = '';
 
   const $ = id => document.getElementById(id);
   const bgLayer = $('bgLayer');
@@ -65,6 +131,7 @@
   const draftInput = $('draftInput');
   const composerPill = $('composerPill');
   const sendBtn = $('sendBtn');
+  const sendIcon = $('sendIcon');
   const attachChipRow = $('attachChipRow');
   const attachName = $('attachName');
   const chatsDrawer = $('chatsDrawer');
@@ -73,11 +140,18 @@
   const modeIcon = $('modeIcon');
   const connDot = $('connDot');
   const modelBtn = $('modelBtn');
+  const modelSpark = $('modelSpark');
   const modelLabel = $('modelLabel');
   const modelPopover = $('modelPopover');
+  const modelGroupsEl = $('modelGroups');
+  const modelCueEl = $('modelCue');
+  const effortSectionEl = $('effortSection');
+  const effortHintEl = $('effortHint');
+  const effortSegEl = $('effortSeg');
   const settingsModal = $('settingsModal');
   const bridgeUrlInput = $('bridgeUrlInput');
   const bridgeTokenInput = $('bridgeTokenInput');
+  const toggleTokenVis = $('toggleTokenVis');
   const bridgeStatus = $('bridgeStatus');
   const bridgeStatusText = $('bridgeStatusText');
 
@@ -96,7 +170,53 @@
   });
   orbStage.addEventListener('pointerleave', () => orb.setPointer(0, 0));
 
-  // --- Safe, Clean Markdown Renderer for Assistant Messages ---
+  // --- Smart Client-Side Auto Route Preview (mirrors PC Bridge chooseAutoCandidates) ---
+  function previewAutoRoute(selection, text, hasSketch, hasAttach, prevModel) {
+    const msg = String(text || '');
+    const pm = String(prevModel || '').toLowerCase();
+    const prevOpenAI = /gpt|codex|sol|astra|terra|luna/.test(pm);
+    const prevGemini = /gemini|neon|carbon|helium|hydrogen/.test(pm);
+    const deep = msg.length > 1100 || /\b(debug|architecture|refactor|derive|derivation|diagnose|prove|proof|implement|investigate|first principles|step-by-step)\b/i.test(msg);
+    const medium = deep || hasSketch || hasAttach || world === 'atlas' || world === 'athena' || world === 'hermes' ||
+      msg.length > 260 || /\b(compare|research|review|calculate|verify|analyze|explain|quiz|summarize|plan|deal|quote)\b/i.test(msg);
+
+    const openaiPick = hasSketch
+      ? { id: 'gpt-6.1-terra', effort: deep ? 'high' : 'medium' }
+      : deep
+        ? { id: 'gpt-6.3-astra', effort: 'high' }
+        : medium
+          ? { id: 'codex', effort: 'medium' }
+          : { id: 'gpt-6-luna', effort: 'low' };
+
+    const geminiPick = hasSketch
+      ? { id: 'gemini-neon', effort: deep ? 'high' : 'medium' }
+      : deep
+        ? { id: 'gemini-carbon', effort: 'high' }
+        : medium
+          ? { id: world === 'athena' ? 'gemini-neon' : 'gemini-helium', effort: 'medium' }
+          : { id: 'gemini-hydrogen', effort: 'low' };
+
+    let pick = openaiPick;
+    if (selection === 'auto-gemini') {
+      pick = geminiPick;
+    } else if (selection === 'auto') {
+      const preferGemini = !hasSketch && (prevGemini || (!prevOpenAI && (world === 'athena' || (!medium && msg.length < 90))));
+      pick = preferGemini ? geminiPick : openaiPick;
+    }
+    const m = MODELS[pick.id] || { label: pick.id };
+    const eff = EFFORTS[pick.effort]?.short || 'Med';
+    return { id: pick.id, effort: pick.effort, label: `Auto · ${m.label} · ${eff}` };
+  }
+
+  function formatDirectBadge(modelId, effort) {
+    const m = MODELS[modelId] || { pill: modelId, label: modelId };
+    if (m.auto) return m.pill;
+    const allowed = Array.isArray(m.efforts) ? m.efforts : ['low', 'medium', 'high'];
+    const effKey = allowed.includes(effort) ? effort : allowed[allowed.length - 1];
+    return `${m.pill} · ${EFFORTS[effKey]?.short || 'Med'}`;
+  }
+
+  // --- Safe, Clean Markdown + Math + Tables Renderer ---
   function escapeHtml(str) {
     return String(str || '')
       .replace(/&/g, '&amp;')
@@ -105,9 +225,37 @@
       .replace(/"/g, '&quot;');
   }
 
+  const LATEX_SYMBOLS = {
+    alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', theta: 'θ',
+    lambda: 'λ', mu: 'μ', pi: 'π', rho: 'ρ', sigma: 'σ', tau: 'τ', phi: 'φ', omega: 'ω',
+    Delta: 'Δ', Gamma: 'Γ', Lambda: 'Λ', Omega: 'Ω', Phi: 'Φ', Pi: 'Π', Sigma: 'Σ', Theta: 'Θ',
+    cdot: '·', times: '×', pm: '±', mp: '∓', le: '≤', leq: '≤', ge: '≥', geq: '≥',
+    ne: '≠', neq: '≠', approx: '≈', equiv: '≡', infty: '∞', partial: '∂', nabla: '∇',
+    int: '∫', sum: '∑', prod: '∏', sqrt: '√', to: '→', rightarrow: '→', Rightarrow: '⇒',
+  };
+
+  function formatMathHtml(raw, preEscaped = false) {
+    let s = preEscaped ? raw.trim() : escapeHtml(raw.trim());
+    s = s.replace(/\\dot\{([^{}]+)\}/g, '$1&#775;');
+    s = s.replace(/\\ddot\{([^{}]+)\}/g, '$1&#776;');
+    s = s.replace(/\\vec\{([^{}]+)\}/g, '$1&#8407;');
+    s = s.replace(/\\hat\{([^{}]+)\}/g, '$1&#770;');
+    s = s.replace(/\\bar\{([^{}]+)\}/g, '$1&#772;');
+    s = s.replace(/\\text\{([^{}]+)\}/g, '<span style="font-style:normal">$1</span>');
+    s = s.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '($1)/($2)');
+    s = s.replace(/\\([a-zA-Z]+)/g, (full, cmd) => LATEX_SYMBOLS[cmd] || cmd);
+    s = s.replace(/_\{([^{}]+)\}/g, '<sub>$1</sub>');
+    s = s.replace(/_([a-zA-Z0-9])/g, '<sub>$1</sub>');
+    s = s.replace(/\^\{([^{}]+)\}/g, '<sup>$1</sup>');
+    s = s.replace(/\^([a-zA-Z0-9+-])/g, '<sup>$1</sup>');
+    s = s.replace(/\s-\s/g, ' &minus; ');
+    return s;
+  }
+
   function renderInline(str) {
     let s = escapeHtml(str);
-    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+    s = s.replace(/\$([^$\n]+)\$/g, (_, m) => `<span class="md-math">${formatMathHtml(m, true)}</span>`);
     s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
     return s;
@@ -115,11 +263,16 @@
 
   function renderMarkdown(md) {
     const src = String(md || '').replace(/\r\n/g, '\n');
-    const codeBlocks = [];
-    const withTokens = src.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, _lang, code) => {
-      const idx = codeBlocks.length;
-      codeBlocks.push(`<pre><code>${escapeHtml(code.replace(/\n$/, ''))}</code></pre>`);
-      return `\u0000CODE${idx}\u0000`;
+    const blocks = [];
+    let withTokens = src.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, _lang, code) => {
+      const idx = blocks.length;
+      blocks.push(`<pre><code>${escapeHtml(code.replace(/\n$/, ''))}</code></pre>`);
+      return `\u0000BLK${idx}\u0000`;
+    });
+    withTokens = withTokens.replace(/\$\$([\s\S]+?)\$\$/g, (_, math) => {
+      const idx = blocks.length;
+      blocks.push(`<div class="md-math-block">${formatMathHtml(math)}</div>`);
+      return `\u0000BLK${idx}\u0000`;
     });
 
     const lines = withTokens.split('\n');
@@ -138,16 +291,46 @@
       listType = null;
     };
 
-    for (const line of lines) {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
       const trimmed = line.trim();
-      const codeMatch = trimmed.match(/^\u0000CODE(\d+)\u0000$/);
-      if (codeMatch) {
+      const blkMatch = trimmed.match(/^\u0000BLK(\d+)\u0000$/);
+      if (blkMatch) {
         flushPara(); closeList();
-        out.push(codeBlocks[Number(codeMatch[1])]);
+        out.push(blocks[Number(blkMatch[1])]);
         continue;
       }
       if (!trimmed) {
         flushPara(); closeList();
+        continue;
+      }
+      if (/^(?:---+|\*\*\*+|___+)$/.test(trimmed)) {
+        flushPara(); closeList();
+        out.push('<hr>');
+        continue;
+      }
+      // Markdown table
+      if (trimmed.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
+        flushPara(); closeList();
+        const splitRow = r => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+        const headers = splitRow(trimmed);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim().includes('|')) {
+          rows.push(splitRow(lines[i]));
+          i++;
+        }
+        i--;
+        out.push(
+          `<table><thead><tr>${headers.map(h => `<th>${renderInline(h)}</th>`).join('')}</tr></thead>` +
+          `<tbody>${rows.map(r => `<tr>${headers.map((_, ci) => `<td>${renderInline(r[ci] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+        );
+        continue;
+      }
+      const bqMatch = trimmed.match(/^>\s*(.+)$/);
+      if (bqMatch) {
+        flushPara(); closeList();
+        out.push(`<blockquote>${renderInline(bqMatch[1])}</blockquote>`);
         continue;
       }
       const hMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
@@ -200,17 +383,80 @@
     }
   }
 
-  function syncModelUI() {
-    modelLabel.textContent = (MODELS[selectedModel] || MODELS.auto).label;
-    for (const opt of modelPopover.querySelectorAll('.model-opt')) {
-      const sel = opt.dataset.model === selectedModel;
-      opt.classList.toggle('is-selected', sel);
-      opt.setAttribute('aria-checked', sel ? 'true' : 'false');
+  // --- Render & Sync Grouped Model & Effort Studio Popover ---
+  function renderModelStudio() {
+    const activeMeta = MODELS[selectedModel] || MODELS.auto;
+    const isAuto = Boolean(activeMeta.auto);
+
+    if (!isAuto && Array.isArray(activeMeta.efforts) && !activeMeta.efforts.includes(selectedEffort)) {
+      selectedEffort = activeMeta.efforts[activeMeta.efforts.length - 1];
     }
-    store.save({ model: selectedModel });
+
+    modelSpark.hidden = !isAuto;
+    modelLabel.textContent = isAuto ? activeMeta.pill : formatDirectBadge(selectedModel, selectedEffort);
+    modelCueEl.textContent = activeMeta.tip || activeMeta.label;
+
+    modelGroupsEl.replaceChildren();
+    for (const grp of MODEL_GROUPS) {
+      const row = document.createElement('div');
+      row.className = 'model-row';
+
+      const lbl = document.createElement('span');
+      lbl.className = 'model-group-label';
+      lbl.textContent = grp.group;
+      row.appendChild(lbl);
+
+      const pills = document.createElement('div');
+      pills.className = 'model-pills';
+      for (const item of grp.items) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'model-pill-opt' + (item.id === selectedModel ? ' is-selected' : '');
+        btn.textContent = item.label;
+        btn.title = item.tip;
+        btn.setAttribute('aria-pressed', item.id === selectedModel ? 'true' : 'false');
+        btn.addEventListener('pointerenter', () => { modelCueEl.textContent = item.tip; });
+        btn.addEventListener('pointerleave', () => { modelCueEl.textContent = (MODELS[selectedModel] || MODELS.auto).tip; });
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          selectedModel = item.id;
+          renderModelStudio();
+          if (item.auto) closeModelPopover();
+        });
+        pills.appendChild(btn);
+      }
+      row.appendChild(pills);
+      modelGroupsEl.appendChild(row);
+    }
+
+    effortSectionEl.hidden = isAuto;
+    if (!isAuto) {
+      const allowed = Array.isArray(activeMeta.efforts) ? activeMeta.efforts : ['low', 'medium', 'high'];
+      effortHintEl.textContent = EFFORTS[selectedEffort]?.hint || '';
+      for (const btn of effortSegEl.querySelectorAll('.effort-btn')) {
+        const eff = btn.dataset.effort;
+        const ok = allowed.includes(eff);
+        const active = eff === selectedEffort;
+        btn.disabled = !ok;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-checked', active ? 'true' : 'false');
+      }
+    }
+
+    store.save({ model: selectedModel, effort: selectedEffort });
+  }
+
+  for (const btn of effortSegEl.querySelectorAll('.effort-btn')) {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (btn.disabled) return;
+      selectedEffort = btn.dataset.effort;
+      renderModelStudio();
+    });
   }
 
   function openModelPopover() {
+    renderModelStudio();
     modelPopover.hidden = false;
     modelBtn.setAttribute('aria-expanded', 'true');
     composerPill.classList.add('is-picker-open');
@@ -227,6 +473,11 @@
     } else {
       modeIcon.innerHTML = '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />';
     }
+    for (const b of document.querySelectorAll('.drawer-mode-btn')) {
+      const active = b.dataset.setMode === mode;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-checked', active ? 'true' : 'false');
+    }
   }
 
   function syncTheme(animateStage = false) {
@@ -242,9 +493,9 @@
     draftInput.placeholder = world === 'athena'
       ? 'Ask Athena about a step…'
       : world === 'atlas'
-        ? 'Message Atlas…'
+        ? 'Check assumptions or engineering design…'
         : world === 'hermes'
-          ? 'Message Hermes…'
+          ? 'Which deals or leads need attention?'
           : 'What needs my attention today?';
     updateModeIcon();
     orb.setTheme(world, mode);
@@ -261,7 +512,19 @@
   function syncComposer() {
     const has = Boolean(draftInput.value.trim() || attachment);
     composerPill.classList.toggle('has-content', has);
-    sendBtn.disabled = sending || !has;
+    if (sending) {
+      sendBtn.disabled = false;
+      sendBtn.classList.add('is-stopping');
+      sendBtn.title = 'Stop generating';
+      sendBtn.setAttribute('aria-label', 'Stop generating');
+      sendIcon.innerHTML = '<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none" />';
+    } else {
+      sendBtn.disabled = !has;
+      sendBtn.classList.remove('is-stopping');
+      sendBtn.title = 'Send';
+      sendBtn.setAttribute('aria-label', 'Send');
+      sendIcon.innerHTML = '<path d="M12 19V5M5 12l7-7 7 7" />';
+    }
     attachChipRow.hidden = !attachment;
     if (attachment) attachName.textContent = attachment.name;
     if (!sending) orb.setActivity(has ? 'typing' : 'idle');
@@ -282,9 +545,14 @@
       card.className = `msg ${m.role === 'user' ? 'is-user' : 'is-assistant'}`;
       if (m.role !== 'user') {
         const ag = m.agent || world;
+        const badgeText = m.modelLabel || (m.model ? (MODELS[m.model]?.pill || m.model) : '');
+        const isAutoBadge = Boolean(m.autoRouted || /^Auto\b/i.test(badgeText));
         const meta = document.createElement('div');
         meta.className = 'msg-meta';
-        meta.innerHTML = `<span class="msg-world-badge">${WORLD_SVGS[ag] || WORLD_SVGS.adrian}</span><span>${WORLD_NAMES[ag] || 'Adrian'}</span>${m.model && m.model !== 'auto' ? `<span class="msg-model-tag">${escapeHtml(MODELS[m.model]?.label || m.model)}</span>` : ''}`;
+        meta.innerHTML =
+          `<span class="msg-world-badge">${WORLD_SVGS[ag] || WORLD_SVGS.adrian}</span>` +
+          `<span>${WORLD_NAMES[ag] || 'Adrian'}</span>` +
+          (badgeText ? `<span class="msg-model-tag${isAutoBadge ? ' is-auto' : ''}">${escapeHtml(badgeText)}</span>` : '');
         card.appendChild(meta);
 
         const body = document.createElement('div');
@@ -302,36 +570,49 @@
       card.className = 'msg is-assistant';
       const meta = document.createElement('div');
       meta.className = 'msg-meta';
-      meta.innerHTML = `<span class="msg-world-badge">${WORLD_SVGS[world] || WORLD_SVGS.adrian}</span><span>${WORLD_NAMES[world] || 'Adrian'}</span>`;
+      meta.innerHTML =
+        `<span class="msg-world-badge">${WORLD_SVGS[world] || WORLD_SVGS.adrian}</span>` +
+        `<span>${WORLD_NAMES[world] || 'Adrian'}</span>` +
+        (activeRouteLabel ? `<span class="msg-model-tag is-auto">${escapeHtml(activeRouteLabel)}</span>` : '');
       card.appendChild(meta);
+
+      const wrap = document.createElement('div');
+      wrap.className = 'msg-thinking-wrap';
       const dots = document.createElement('div');
       dots.className = 'msg-thinking';
       dots.setAttribute('aria-label', 'Thinking');
       dots.innerHTML = '<span></span><span></span><span></span>';
-      card.appendChild(dots);
+      wrap.appendChild(dots);
+      if (activeRouteLabel) {
+        const hint = document.createElement('span');
+        hint.className = 'msg-thinking-route';
+        hint.textContent = `Routing via ${activeRouteLabel.replace(/^Auto · /, '')}…`;
+        wrap.appendChild(hint);
+      }
+      card.appendChild(wrap);
       messagesEl.appendChild(card);
     }
     messagesEl.scrollTop = messagesEl.scrollHeight;
     syncTheme();
   }
 
-  function renderAgentTitle(btn, title, agents) {
+  function renderAgentTitle(elNode, title, agents) {
     const pal = mode === 'light' ? AGENT_COLORS_LIGHT : AGENT_COLORS_DARK;
-    btn.textContent = '';
+    elNode.textContent = '';
     if (agents.length <= 1) {
-      btn.textContent = title;
-      btn.style.color = pal[agents[0]] || '';
+      elNode.textContent = title;
+      elNode.style.color = pal[agents[0]] || '';
       return;
     }
     let idx = 0;
     for (const ch of title) {
       if (/\s/.test(ch)) {
-        btn.appendChild(document.createTextNode(ch));
+        elNode.appendChild(document.createTextNode(ch));
       } else {
         const s = document.createElement('span');
         s.textContent = ch;
         s.style.color = pal[agents[idx % agents.length]];
-        btn.appendChild(s);
+        elNode.appendChild(s);
         idx++;
       }
     }
@@ -353,19 +634,85 @@
       return;
     }
     for (const c of chats) {
+      const row = document.createElement('div');
+      row.className = 'drawer-chat-row' + (activeChat && activeChat.id === c.id ? ' is-active' : '');
+
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'drawer-chat-btn';
-      const agents = Array.isArray(c.agents) && c.agents.length ? c.agents : [c.screen || 'adrian'];
-      renderAgentTitle(b, c.title || 'Untitled chat', agents);
+      const primaryWorld = c.screen || (Array.isArray(c.agents) && c.agents[0]) || 'adrian';
+      const ico = document.createElement('span');
+      ico.className = 'drawer-chat-ico';
+      ico.innerHTML = WORLD_SVGS[primaryWorld] || WORLD_SVGS.adrian;
+      b.appendChild(ico);
+
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'drawer-chat-title';
+      const agents = Array.isArray(c.agents) && c.agents.length ? c.agents : [primaryWorld];
+      renderAgentTitle(titleSpan, c.title || 'Untitled chat', agents);
+      b.appendChild(titleSpan);
+
       b.addEventListener('click', () => {
         activeChat = c;
-        if (c.screen) world = c.screen;
+        if (c.screen && WORLD_NAMES[c.screen]) world = c.screen;
         closeDrawer();
         renderMessages();
       });
-      drawerBody.appendChild(b);
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'drawer-del-btn';
+      del.title = 'Delete chat';
+      del.setAttribute('aria-label', 'Delete chat');
+      del.textContent = '×';
+      del.addEventListener('click', e => {
+        e.stopPropagation();
+        chats = chats.filter(x => x.id !== c.id);
+        if (activeChat && activeChat.id === c.id) activeChat = null;
+        store.save({ chats: chats.slice(0, 100) });
+        pushSharedChats();
+        renderMessages();
+      });
+
+      row.appendChild(b);
+      row.appendChild(del);
+      drawerBody.appendChild(row);
     }
+  }
+
+  async function pullSharedChats() {
+    if (!bridgeUrl || !bridgeToken) return;
+    try {
+      const r = await fetch(`${bridgeUrl.replace(/\/+$/, '')}/api/chats`, {
+        headers: { Authorization: `Bearer ${bridgeToken}` },
+      });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (!Array.isArray(d.chats) || !d.chats.length) return;
+      const byId = new Map();
+      for (const c of [...d.chats, ...chats]) {
+        if (!c || !c.id) continue;
+        const prev = byId.get(c.id);
+        if (!prev || (c.updated || 0) >= (prev.updated || 0)) byId.set(c.id, c);
+      }
+      chats = [...byId.values()].sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 100);
+      store.save({ chats });
+      renderDrawer();
+    } catch {}
+  }
+
+  async function pushSharedChats() {
+    if (!bridgeUrl || !bridgeToken || !bridgeConnected) return;
+    try {
+      await fetch(`${bridgeUrl.replace(/\/+$/, '')}/api/chats`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${bridgeToken}`,
+        },
+        body: JSON.stringify({ chats: chats.slice(0, 100) }),
+      });
+    } catch {}
   }
 
   function openDrawer() {
@@ -421,9 +768,20 @@
     return pieces.join(' ').replace(/\s+/g, ' ').trim();
   }
 
+  function stopSending() {
+    if (!sending) return;
+    try { activeAbort?.abort(); } catch {}
+    activeAbort = null;
+    sending = false;
+    activeRouteLabel = '';
+    syncComposer();
+    renderMessages();
+  }
+
   async function sendMessage(sketchDataUrl = null, presetText = null) {
+    if (sending) return;
     const raw = (presetText !== null ? presetText : draftInput.value).trim();
-    if (sending || (!raw && !attachment && !sketchDataUrl)) return;
+    if (!raw && !attachment && !sketchDataUrl) return;
     closeModelPopover();
     orb.triggerBurst();
 
@@ -441,7 +799,19 @@
       chats = [activeChat, ...chats];
     }
     if (!activeChat.agents.includes(world)) activeChat.agents.push(world);
+
+    const prevAssistant = [...activeChat.messages].reverse().find(m => m.role !== 'user');
     const curAttach = attachment;
+    const curModel = selectedModel;
+    const curEffort = selectedEffort;
+    const curMeta = MODELS[curModel] || MODELS.auto;
+    const isAuto = Boolean(curMeta.auto);
+    const autoPreview = isAuto
+      ? previewAutoRoute(curModel, text, Boolean(sketchDataUrl), Boolean(curAttach), prevAssistant?.model || '')
+      : null;
+
+    activeRouteLabel = isAuto ? autoPreview.label : formatDirectBadge(curModel, curEffort);
+
     activeChat.messages.push({
       role: 'user',
       text,
@@ -449,26 +819,32 @@
       attachmentName: curAttach?.name || (sketchDataUrl ? 'Athena_Sketch.png' : ''),
     });
     activeChat.updated = Date.now();
-    const curModel = selectedModel;
     draftInput.value = '';
     draftInput.style.height = 'auto';
     attachment = null;
     sending = true;
+    const aborter = new AbortController();
+    activeAbort = aborter;
     syncComposer();
     renderMessages();
 
     let replyText = '';
+    let resolvedModel = autoPreview ? autoPreview.id : curModel;
+    let resolvedLabel = activeRouteLabel;
+
     if (bridgeUrl && bridgeToken) {
       try {
         const res = await fetch(`${bridgeUrl.replace(/\/+$/, '')}/api/chat`, {
           method: 'POST',
+          signal: aborter.signal,
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${bridgeToken}`,
+            Authorization: `Bearer ${bridgeToken}`,
           },
           body: JSON.stringify({
             world,
             model: curModel,
+            effort: isAuto ? 'auto' : curEffort,
             message: text,
             history: activeChat.messages.slice(-10),
             attachmentName: curAttach?.name || '',
@@ -478,24 +854,40 @@
         });
         const data = await res.json();
         replyText = data.reply || data.error || 'No response from your PC.';
+        if (data.model && data.model !== 'bridge-local') resolvedModel = data.model;
+        if (data.label) resolvedLabel = data.label;
         if (res.ok) {
           bridgeConnected = true;
           store.save({ bridgeConnected: true });
           syncConnectionIndicator('connected', 'Connected to your PC.');
         }
-      } catch {
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          return;
+        }
         bridgeConnected = false;
-        syncConnectionIndicator('preview', 'Could not reach your PC. Check Tailscale.');
-        replyText = `**Could not reach your PC** (\`${bridgeUrl}\`).\n\n- Turn on **Tailscale** on this device\n- Make sure **Adrian** is running on your PC`;
+        syncConnectionIndicator('preview', 'Could not reach your PC. Check Wi-Fi / Tailscale.');
+        replyText = `**Could not reach your PC** (\`${bridgeUrl}\`).\n\n- Make sure your PC and device are on the same **Wi-Fi** (or **Tailscale**)\n- Confirm the **Adrian Bridge** is running on port \`47821\``;
       }
     } else {
-      const mLabel = (MODELS[curModel] || MODELS.auto).label;
-      replyText = `### Preview Mode (${WORLD_NAMES[world] || 'Adrian'} · ${mLabel})\n\nTap the **gear icon** in the top right and enter your **PC Address** and **Secret Key** to sync live with your Obsidian vault.`;
+      replyText = `### Preview Mode (${WORLD_NAMES[world] || 'Adrian'} · ${resolvedLabel})\n\nTap the **gear icon** in the top right and enter your **PC Address** and **8-character Secret Key** to sync live with your Obsidian vault.`;
     }
 
-    activeChat.messages.push({ role: 'assistant', text: replyText, agent: world, model: curModel });
+    if (activeAbort !== aborter) return;
+    activeAbort = null;
+    activeChat.messages.push({
+      role: 'assistant',
+      text: replyText,
+      agent: world,
+      model: resolvedModel,
+      modelLabel: resolvedLabel,
+      autoRouted: isAuto,
+    });
+    activeChat.updated = Date.now();
     store.save({ chats: chats.slice(0, 100) });
+    pushSharedChats();
     sending = false;
+    activeRouteLabel = '';
     syncComposer();
     renderMessages();
   }
@@ -609,6 +1001,12 @@
     mode = mode === 'light' ? 'dark' : 'light';
     syncTheme();
   });
+  for (const mb of document.querySelectorAll('.drawer-mode-btn')) {
+    mb.addEventListener('click', () => {
+      mode = mb.dataset.setMode === 'dark' ? 'dark' : 'light';
+      syncTheme();
+    });
+  }
   $('chatsBtn').addEventListener('click', openDrawer);
   drawerBackdrop.addEventListener('click', closeDrawer);
   $('newChatBtn').addEventListener('click', () => {
@@ -617,20 +1015,12 @@
     renderMessages();
   });
 
-  // Model Picker events
+  // Model Studio Picker events
   modelBtn.addEventListener('click', e => {
     e.stopPropagation();
     if (modelPopover.hidden) openModelPopover();
     else closeModelPopover();
   });
-  for (const opt of modelPopover.querySelectorAll('.model-opt')) {
-    opt.addEventListener('click', e => {
-      e.stopPropagation();
-      selectedModel = opt.dataset.model;
-      syncModelUI();
-      closeModelPopover();
-    });
-  }
   document.addEventListener('click', e => {
     if (!modelPopover.hidden && !modelPopover.contains(e.target) && !modelBtn.contains(e.target)) {
       closeModelPopover();
@@ -671,7 +1061,17 @@
       sendMessage();
     }
   });
-  sendBtn.addEventListener('click', () => sendMessage());
+  sendBtn.addEventListener('click', () => {
+    if (sending) stopSending();
+    else sendMessage();
+  });
+
+  // Secret Key Show/Hide Eye Toggle
+  toggleTokenVis.addEventListener('click', () => {
+    const hiddenNow = bridgeTokenInput.type === 'password';
+    bridgeTokenInput.type = hiddenNow ? 'text' : 'password';
+    toggleTokenVis.setAttribute('aria-label', hiddenNow ? 'Hide Secret Key' : 'Show Secret Key');
+  });
 
   // Settings Modal
   $('settingsBtn').addEventListener('click', () => {
@@ -685,7 +1085,7 @@
     if (e.target === settingsModal) settingsModal.hidden = true;
   });
   $('saveBridgeBtn').addEventListener('click', () => {
-    bridgeUrl = bridgeUrlInput.value.trim();
+    bridgeUrl = bridgeUrlInput.value.trim().replace(/\/+$/, '');
     bridgeToken = bridgeTokenInput.value.trim();
     if (!bridgeUrl || !bridgeToken) {
       bridgeConnected = false;
@@ -713,6 +1113,7 @@
         bridgeConnected = true;
         store.save({ bridgeUrl, bridgeToken, bridgeConnected: true });
         syncConnectionIndicator('connected', 'Connected to your PC!');
+        pullSharedChats();
       } else {
         bridgeConnected = false;
         store.save({ bridgeConnected: false });
@@ -721,16 +1122,20 @@
     } catch {
       bridgeConnected = false;
       store.save({ bridgeConnected: false });
-      syncConnectionIndicator('preview', 'Could not reach your PC. Check Tailscale and make sure Adrian is open.');
+      syncConnectionIndicator('preview', 'Could not reach your PC. Check Wi-Fi / Tailscale and make sure Adrian is open.');
     }
   });
 
   // Expose tiny verification hook for automated visual QA without affecting runtime
   window.__adrianTest = {
     setState(opts = {}) {
-      if (opts.world) world = opts.world;
+      if (opts.world && WORLD_NAMES[opts.world]) world = opts.world;
       if (opts.mode) mode = opts.mode;
-      if (opts.model && MODELS[opts.model]) { selectedModel = opts.model; syncModelUI(); }
+      if (opts.effort && EFFORTS[opts.effort]) selectedEffort = opts.effort;
+      if (opts.model && MODELS[migrateModelId(opts.model)]) {
+        selectedModel = migrateModelId(opts.model);
+      }
+      renderModelStudio();
       if (opts.chat !== undefined) activeChat = opts.chat;
       if (opts.chats) chats = opts.chats;
       renderMessages();
@@ -738,15 +1143,23 @@
       else closeModelPopover();
       if (opts.openDrawer) openDrawer();
       else closeDrawer();
+      if (opts.openSettings) {
+        bridgeUrlInput.value = bridgeUrl || 'http://192.168.1.106:47821';
+        bridgeTokenInput.value = bridgeToken || 'PJST-D5ZF';
+        settingsModal.hidden = false;
+      } else {
+        settingsModal.hidden = true;
+      }
       if (world === 'athena') setTimeout(resizeSketch, 30);
     },
   };
 
-  syncModelUI();
+  renderModelStudio();
   syncConnectionIndicator(
     bridgeConnected ? 'connected' : 'preview',
     bridgeConnected ? 'Connected to your PC.' : 'Local preview mode — connect your PC to sync live.'
   );
   syncTheme();
   syncComposer();
+  if (bridgeUrl && bridgeToken) pullSharedChats();
 })();

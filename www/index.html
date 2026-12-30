@@ -203,36 +203,22 @@
 
         <!-- Composer (pure translucent when idle; frosted Liquid Glass pill when typing/chatting) -->
         <div class="composer-wrap">
-          <!-- Liquid Glass Model Picker Popover -->
-          <div id="modelPopover" class="model-popover" role="menu" aria-label="Choose AI model" hidden>
-            <button type="button" class="model-opt" data-model="auto" role="menuitemradio" aria-checked="true">
-              <span class="model-opt-main">
-                <span class="model-opt-name">Auto</span>
-                <span class="model-opt-sub">Smart routing per world</span>
-              </span>
-              <svg class="model-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
-            </button>
-            <button type="button" class="model-opt" data-model="gpt" role="menuitemradio" aria-checked="false">
-              <span class="model-opt-main">
-                <span class="model-opt-name">GPT / Sol</span>
-                <span class="model-opt-sub">OpenAI reasoning</span>
-              </span>
-              <svg class="model-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
-            </button>
-            <button type="button" class="model-opt" data-model="gemini" role="menuitemradio" aria-checked="false">
-              <span class="model-opt-main">
-                <span class="model-opt-name">Gemini</span>
-                <span class="model-opt-sub">Google multimodal</span>
-              </span>
-              <svg class="model-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
-            </button>
-            <button type="button" class="model-opt" data-model="claude" role="menuitemradio" aria-checked="false">
-              <span class="model-opt-main">
-                <span class="model-opt-name">Claude</span>
-                <span class="model-opt-sub">Anthropic writing &amp; depth</span>
-              </span>
-              <svg class="model-check" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.2 4.2L19 7" /></svg>
-            </button>
+          <!-- Liquid Glass Model & Effort Studio Popover (Matches Adrian Desktop) -->
+          <div id="modelPopover" class="model-popover" role="dialog" aria-label="Choose AI model and reasoning effort" hidden>
+            <div id="modelGroups" class="model-groups"></div>
+            <div id="modelCue" class="model-cue">Smart routing across OpenAI &amp; Gemini</div>
+            <div id="effortSection" class="effort-section" hidden>
+              <div class="effort-head">
+                <span class="effort-title">Effort</span>
+                <span id="effortHint" class="effort-hint">Balanced speed &amp; depth</span>
+              </div>
+              <div id="effortSeg" class="effort-seg" role="radiogroup" aria-label="Reasoning effort">
+                <button type="button" class="effort-btn" data-effort="low" role="radio" aria-checked="false">Low</button>
+                <button type="button" class="effort-btn is-active" data-effort="medium" role="radio" aria-checked="true">Med</button>
+                <button type="button" class="effort-btn" data-effort="high" role="radio" aria-checked="false">High</button>
+                <button type="button" class="effort-btn" data-effort="xhigh" role="radio" aria-checked="false">XHigh</button>
+              </div>
+            </div>
           </div>
 
           <div class="composer-pill" id="composerPill">
@@ -243,8 +229,8 @@
               </svg>
             </button>
             <textarea id="draftInput" class="draft-input" rows="1" placeholder="What needs my attention today?"></textarea>
-            <button id="modelBtn" class="model-pill" type="button" aria-haspopup="menu" aria-expanded="false" title="Switch AI model">
-              <svg class="model-spark" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+            <button id="modelBtn" class="model-pill" type="button" aria-haspopup="dialog" aria-expanded="false" title="Switch AI model &amp; effort">
+              <svg id="modelSpark" class="model-spark" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 3.5l2.1 6.4 6.4 2.1-6.4 2.1L12 20.5l-2.1-6.4-6.4-2.1 6.4-2.1L12 3.5Z" />
               </svg>
               <span id="modelLabel">Auto</span>
@@ -253,7 +239,7 @@
               </svg>
             </button>
             <button id="sendBtn" class="send-btn" type="button" disabled aria-label="Send">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <svg id="sendIcon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 19V5M5 12l7-7 7 7" />
               </svg>
             </button>
@@ -319,6 +305,13 @@
       <button id="newChatBtn" class="new-chat-btn" type="button">+ New chat</button>
     </div>
     <div id="drawerBody" class="drawer-body"></div>
+    <div class="drawer-foot">
+      <span class="drawer-foot-label">Appearance</span>
+      <div class="drawer-mode-switch" role="radiogroup" aria-label="Appearance">
+        <button type="button" class="drawer-mode-btn" data-set-mode="dark" role="radio" aria-checked="false">Dark Mode</button>
+        <button type="button" class="drawer-mode-btn" data-set-mode="light" role="radio" aria-checked="true">Light Mode</button>
+      </div>
+    </div>
   </aside>
 
   <!-- Friendly PC Connection Settings Modal -->
@@ -333,14 +326,22 @@
         </button>
       </div>
       <div class="modal-body">
-        <p class="modal-hint">Turn on Tailscale on this device, then copy these from Adrian on your PC.</p>
+        <p class="modal-hint">Enter your PC Wi-Fi or Tailscale address and the 8-character Secret Key shown on your PC.</p>
         <label class="field">
           <span>PC Address</span>
-          <input id="bridgeUrlInput" type="url" inputmode="url" autocomplete="off" placeholder="http://100.x.x.x:47821" />
+          <input id="bridgeUrlInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="http://192.168.1.106:47821" />
         </label>
         <label class="field">
           <span>Secret Key</span>
-          <input id="bridgeTokenInput" type="password" autocomplete="off" placeholder="Paste your secret key" />
+          <div class="secret-input-wrap">
+            <input id="bridgeTokenInput" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="e.g. PJST-D5ZF" />
+            <button id="toggleTokenVis" type="button" class="eye-btn" title="Show or hide Secret Key" aria-label="Show Secret Key">
+              <svg id="eyeIcon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </button>
+          </div>
         </label>
         <div id="bridgeStatus" class="bridge-status is-preview">
           <span class="status-dot" aria-hidden="true"></span>
