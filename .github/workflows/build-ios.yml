@@ -15,18 +15,70 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install Capacitor & Generate Native iOS Project
+      - name: Install Capacitor & Generate Complete iPhone + iPad AppIcon Set
         run: |
           npm install
           npx cap add ios
-          if [ -f resources/icon.png ]; then
-            cp resources/icon.png ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
-          fi
+          ICONSET="ios/App/App/Assets.xcassets/AppIcon.appiconset"
+          mkdir -p "$ICONSET"
+          SRC="resources/icon.png"
+
+          # Generate every explicit iPhone, iPad, iPad Pro (83.5@2x = 167px), and App Store icon slot
+          make_icon() {
+            sips -z "$1" "$1" "$SRC" --out "$ICONSET/$2" >/dev/null
+          }
+          make_icon 40   "Icon-20@2x.png"
+          make_icon 60   "Icon-20@3x.png"
+          make_icon 58   "Icon-29@2x.png"
+          make_icon 87   "Icon-29@3x.png"
+          make_icon 80   "Icon-40@2x.png"
+          make_icon 120  "Icon-40@3x.png"
+          make_icon 120  "Icon-60@2x.png"
+          make_icon 180  "Icon-60@3x.png"
+          make_icon 20   "Icon-20~ipad.png"
+          make_icon 40   "Icon-20@2x~ipad.png"
+          make_icon 29   "Icon-29~ipad.png"
+          make_icon 58   "Icon-29@2x~ipad.png"
+          make_icon 40   "Icon-40~ipad.png"
+          make_icon 80   "Icon-40@2x~ipad.png"
+          make_icon 76   "Icon-76~ipad.png"
+          make_icon 152  "Icon-76@2x~ipad.png"
+          make_icon 167  "Icon-83.5@2x~ipad.png"
+          make_icon 1024 "AppIcon-512@2x.png"
+
+          cat > "$ICONSET/Contents.json" << 'EOF'
+          {
+            "images": [
+              { "idiom": "iphone", "size": "20x20", "scale": "2x", "filename": "Icon-20@2x.png" },
+              { "idiom": "iphone", "size": "20x20", "scale": "3x", "filename": "Icon-20@3x.png" },
+              { "idiom": "iphone", "size": "29x29", "scale": "2x", "filename": "Icon-29@2x.png" },
+              { "idiom": "iphone", "size": "29x29", "scale": "3x", "filename": "Icon-29@3x.png" },
+              { "idiom": "iphone", "size": "40x40", "scale": "2x", "filename": "Icon-40@2x.png" },
+              { "idiom": "iphone", "size": "40x40", "scale": "3x", "filename": "Icon-40@3x.png" },
+              { "idiom": "iphone", "size": "60x60", "scale": "2x", "filename": "Icon-60@2x.png" },
+              { "idiom": "iphone", "size": "60x60", "scale": "3x", "filename": "Icon-60@3x.png" },
+              { "idiom": "ipad",   "size": "20x20", "scale": "1x", "filename": "Icon-20~ipad.png" },
+              { "idiom": "ipad",   "size": "20x20", "scale": "2x", "filename": "Icon-20@2x~ipad.png" },
+              { "idiom": "ipad",   "size": "29x29", "scale": "1x", "filename": "Icon-29~ipad.png" },
+              { "idiom": "ipad",   "size": "29x29", "scale": "2x", "filename": "Icon-29@2x~ipad.png" },
+              { "idiom": "ipad",   "size": "40x40", "scale": "1x", "filename": "Icon-40~ipad.png" },
+              { "idiom": "ipad",   "size": "40x40", "scale": "2x", "filename": "Icon-40@2x~ipad.png" },
+              { "idiom": "ipad",   "size": "76x76", "scale": "1x", "filename": "Icon-76~ipad.png" },
+              { "idiom": "ipad",   "size": "76x76", "scale": "2x", "filename": "Icon-76@2x~ipad.png" },
+              { "idiom": "ipad",   "size": "83.5x83.5", "scale": "2x", "filename": "Icon-83.5@2x~ipad.png" },
+              { "idiom": "ios-marketing", "size": "1024x1024", "scale": "1x", "filename": "AppIcon-512@2x.png" }
+            ],
+            "info": { "version": 1, "author": "xcode" }
+          }
+          EOF
+
           npx cap sync ios
 
-      - name: Add iOS Permissions (Mic, Local Network, HTTP Tailscale)
+      - name: Configure iOS Permissions & Bump Bundle Version for Icon Cache Refresh
         run: |
           PLIST="ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 2.1.0" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Adrian uses your microphone for voice chat and dictation.'" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 'Adrian uses speech recognition for voice dictation.'" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Adrian connects to your PC Obsidian vault over your private Tailscale/LAN network.'" "$PLIST" || true
@@ -41,12 +93,25 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -archivePath build/Adrian.xcarchive \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             archive
+
           mkdir -p build/Payload
           cp -r build/Adrian.xcarchive/Products/Applications/App.app build/Payload/
+
+          # Guarantee loose root bundle PNGs + CFBundleIconFiles entries for Sideloadly across iOS/iPadOS versions
+          APP_DIR="build/Payload/App.app"
+          ICONSET="ios/App/App/Assets.xcassets/AppIcon.appiconset"
+          cp -f "$ICONSET/Icon-60@2x.png"      "$APP_DIR/AppIcon60x60@2x.png"
+          cp -f "$ICONSET/Icon-60@3x.png"      "$APP_DIR/AppIcon60x60@3x.png"
+          cp -f "$ICONSET/Icon-76~ipad.png"    "$APP_DIR/AppIcon76x76~ipad.png"
+          cp -f "$ICONSET/Icon-76@2x~ipad.png" "$APP_DIR/AppIcon76x76@2x~ipad.png"
+          cp -f "$ICONSET/Icon-83.5@2x~ipad.png" "$APP_DIR/AppIcon83.5x83.5@2x~ipad.png"
+
           cd build && zip -r ../Adrian.ipa Payload
 
       - name: Upload Adrian.ipa Artifact
